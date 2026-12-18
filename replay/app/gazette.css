@@ -625,4 +625,4 @@ a.card .chip { justify-self: start; font: 700 11px var(--head); letter-spacing: 
 .dateline input#find { transition: width .15s; }
 .dateline input#find:focus { width: min(62ch, 64vw); }
 @media (max-width: 700px) { .dateline input#find:focus { width: 100%; } .dateline label.find { flex: 1 1 100%; } .dateline .finder { flex: 1; } }
-@media (max-width: 700px) { .dateline label.find { flex-direction: row; flex-wrap: nowrap; align-items: baseline; } .dateline label.find .finder { flex: 1 1 auto; min-width: 0; } .dateline input#find, .dateline input#find:focus { width: 100%; box-sizing: border-box; } }
+@media (max-width: 700px) { .dateline label.find { flex-direction: row; flex-wrap: nowrap; align-items: baseline; } .dateline label.find .finder { flex: 1 1 auto; min-width: 0; } .dateline input#find, .dateline input#find:focus { width: 100%; max-width: none; box-sizing: border-box; } }
