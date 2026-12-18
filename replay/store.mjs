@@ -41,6 +41,11 @@ for (const [name, definition] of [['card', "TEXT NOT NULL DEFAULT ''"], ['rich',
     if (!db.prepare('PRAGMA table_info(matches)').all().some(c => c.name === name)) db.exec(`ALTER TABLE matches ADD COLUMN ${name} ${definition}`);
 }
 
+// players added by a visitor: when their history was last read, and when someone last looked at them (to know if it is worth refreshing)
+for (const [name, definition] of [['checked_at', 'INTEGER NOT NULL DEFAULT 0'], ['requested_at', 'INTEGER NOT NULL DEFAULT 0']]) {
+    if (!db.prepare('PRAGMA table_info(players)').all().some(c => c.name === name)) db.exec(`ALTER TABLE players ADD COLUMN ${name} ${definition}`);
+}
+
 const one = (sql, ...args) => db.prepare(sql).get(...args);
 const all = (sql, ...args) => db.prepare(sql).all(...args);
 const run = (sql, ...args) => db.prepare(sql).run(...args);
@@ -50,7 +55,9 @@ export const getMeta = (key, fallback = null) => { const row = one('SELECT value
 export const setMeta = (key, value) => run('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, JSON.stringify(value));
 
 // ---- friends ----
-export const listPlayers = () => all('SELECT account_id, name, source FROM players ORDER BY added_at, account_id');
+export const listPlayers = () => all('SELECT account_id, name, source, checked_at, requested_at FROM players ORDER BY added_at, account_id');
+export const markChecked = id => run('UPDATE players SET checked_at = ? WHERE account_id = ?', Date.now(), id);
+export const touchPlayer = id => run('UPDATE players SET requested_at = ? WHERE account_id = ?', Date.now(), id);
 export const addPlayer = (accountId, name, source = 'admin') =>
     run('INSERT INTO players (account_id, name, added_at, source) VALUES (?, ?, ?, ?) ON CONFLICT(account_id) DO UPDATE SET name = excluded.name', accountId, name, Date.now(), source);
 export const removePlayer = accountId => run('DELETE FROM players WHERE account_id = ?', accountId);
@@ -168,7 +175,12 @@ export function noteWanted(entries) {
         ON CONFLICT(id) DO UPDATE SET friends = excluded.friends, rank = excluded.rank, started = CASE WHEN matches.started = 0 THEN excluded.started ELSE matches.started END`);
     db.exec('BEGIN');
     try {
-        for (const e of entries) insert.run(e.id, e.started * 1000, JSON.stringify(e.friends), e.rank);
+        // a match someone else asked for earlier keeps them: a round only knows the players it looked at
+        const known = db.prepare('SELECT friends FROM matches WHERE id = ?');
+        for (const e of entries) {
+            const friends = [...new Set([...JSON.parse(known.get(e.id)?.friends || '[]').map(Number), ...e.friends.map(Number)])];
+            insert.run(e.id, e.started * 1000, JSON.stringify(friends), e.rank);
+        }
         db.exec('COMMIT');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
 }
@@ -180,7 +192,7 @@ export const nextToFetch = now => {
     // order: matches from the last 24 hours, then new ones waiting, then upgrades oldest first (Valve deletes the oldest replays first)
     return one(`SELECT id, started, attempts, status FROM matches
         WHERE rank > 0 AND rich = 0 AND status IN ('queued', 'no_key', 'failed', 'read') AND retry_after <= ? AND (status != 'read' OR ? = 1)
-        ORDER BY (started > ?) DESC, (status = 'read') ASC, CASE WHEN started > ? THEN -started WHEN status = 'read' THEN started ELSE rank END LIMIT 1`, now, upgrade, day, day);
+        ORDER BY (rank < 5e12) DESC, (started > ?) DESC, (status = 'read') ASC, CASE WHEN started > ? THEN -started WHEN status = 'read' THEN started ELSE rank END LIMIT 1`, now, upgrade, day, day);
 };
 /** The matches waiting for a key that may use the scarce Steam lookups: the owner's from the last two days first, then the newest. */
 export const newestWaiting = (since, owner, limit = 3) => all(`SELECT id FROM matches WHERE status IN ('no_key', 'queued', 'failed') AND started > ?

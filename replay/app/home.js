@@ -1,7 +1,7 @@
 // The front desk (what you see before opening a match) and a player's file.
 import { h, panel, face, teamName } from './core.js';
 import { finder } from './finder.js';
-import { STATUS, ago, dateOf, minutes, result, sidesOf } from './format.js';
+import { STATUS, ago, dateOf, minutes, result, sidesOf, statusOf } from './format.js';
 
 /** a link that works with the address bar and with the page's own navigation */
 export const to = (go, params, attrs, ...children) => h('a', {
@@ -13,13 +13,14 @@ const chip = (status, extra = '') => STATUS[status] && h('span', { class: `chip 
 
 /** one match: its number, date, result and both teams; for a player's file also what they played and did in it */
 export function matchCard(item, { go, player }) {
+    item = { ...item, status: statusOf(item) };
     const params = player ? { match: item.id, player } : { match: item.id };
     const readable = !!item.h;
     const sides = readable && sidesOf(item);
     const me = item.me;
     return to(go, params, { class: `card st-${item.status}${me ? (item.won ? ' won' : ' lost') : ''}` },
         h('span', { class: 'card-top' }, h('span', {}, `No. ${item.id}`), h('span', {}, [item.started ? dateOf(item.started) : '', readable ? minutes(item.dur) : ''].filter(Boolean).join(' · '))),
-        readable ? h('strong', { class: 'card-result' }, result(item)) : h('strong', { class: 'card-result' }, item.status === 'expired' ? 'Expired' : 'Waiting for a key'),
+        readable ? h('strong', { class: 'card-result' }, result(item)) : h('strong', { class: 'card-result' }, STATUS[item.status]?.[0] || 'Waiting for a key'),
         readable
             ? h('span', { class: 'card-sides' },
                 h('span', { class: `side-faces${item.win === 1 ? ' victor' : ''}` }, ...item.h[0].map(x => face(sides, x))),
@@ -41,7 +42,7 @@ export function landingPage(data, { go, search, pick }) {
     const list = h('ul', { id: 'finder-big-list', role: 'listbox', hidden: true });
     finder(input, list, { search, onPick: pick });
     const { counts } = data;
-    const legend = ['ready', 'old', 'waiting', 'expired'].map(status => h('li', {}, status === 'ready' ? h('span', { class: 'chip st-ready' }, 'Ready') : chip(status), h('span', {}, status === 'ready' ? 'Fully read from its replay. Every tab works' : STATUS[status][1])));
+    const legend = ['ready', 'queued', 'waiting', 'old', 'expired'].map(status => h('li', {}, status === 'ready' ? h('span', { class: 'chip st-ready' }, 'Ready') : chip(status), h('span', {}, status === 'ready' ? 'Fully read from its replay. Every tab works' : STATUS[status][1])));
     return [
         heading('The front desk', 'Find a match or a player', 'Paste a match id, a Steam id or a Steam profile link'),
         h('div', { class: 'desk' },
@@ -51,7 +52,7 @@ export function landingPage(data, { go, search, pick }) {
         h('div', { class: 'grid cols2' },
             panel('How matches get here',
                 h('ol', { class: 'steps' },
-                    h('li', {}, h('b', {}, 'A replay is found. '), 'The site follows a group of players and collects the replay of each of their matches as soon as Valve gives out its key.'),
+                    h('li', {}, h('b', {}, 'A replay is found. '), 'Search for any Steam id. If the site does not have that player yet, add them and the replays of their matches from the last three weeks are collected, as soon as Valve gives out each key.'),
                     h('li', {}, h('b', {}, 'It is read once. '), 'Every fight, soul, item and hit is kept, then the replay itself is deleted.'),
                     h('li', {}, h('b', {}, 'It opens at once. '), 'Search for a match or any player in it and the full report is there.')),
                 h('p', { class: 'dim' }, `${counts.read.toLocaleString('en-US')} matches read, ${counts.waiting.toLocaleString('en-US')} waiting for a key, ${counts.expired.toLocaleString('en-US')} expired.`)),
@@ -60,6 +61,7 @@ export function landingPage(data, { go, search, pick }) {
 }
 
 export function playerPage(p, { go }) {
+    if (!p.games) return collecting(p, { go });
     const pct = Math.round(p.wins / p.games * 100);
     const state = { result: 'all', hero: '' };
     const grid = h('div', { class: 'cards' });
@@ -82,6 +84,23 @@ export function playerPage(p, { go }) {
             stat(ago(p.last), 'Last played', dateOf(p.last)),
             h('div', { class: 'stat top-heroes' }, h('span', {}, 'Most played'), h('div', { class: 'top-list' }, p.top.map(([hero, n]) => h('span', {}, face({ teams: {} }, hero), h('b', {}, hero), h('i', {}, `${n}`)))))),
         panel('Matches', filters, grid, h('p', { class: 'dim' }, 'Only matches collected so far are listed. New ones appear as their replays arrive.')),
+    ];
+}
+
+/** a player who was added and has no match read yet: what is being done, and the matches that are waiting */
+function collecting(p, { go }) {
+    const waiting = p.matches.filter(m => m.status === 'waiting').length, expired = p.matches.filter(m => m.status === 'expired').length;
+    const line = p.tracking === 'history'
+        ? 'Looking up their match history\u2026'
+        : waiting ? `${waiting} ${waiting === 1 ? 'match is' : 'matches are'} waiting for a replay key. Each one opens here as soon as its replay has been read.`
+            : 'Nothing is waiting. They have no recent matches the site can read.';
+    return [
+        heading('Player file', `Player ${p.id}`, `Steam id ${p.id}`),
+        panel('Being collected',
+            h('p', { class: 'collecting', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), line),
+            h('p', { class: 'dim' }, 'Replays are fetched one at a time and each takes a few minutes to read, so a full file can take an hour or more. This page checks again by itself.'),
+            expired ? h('p', { class: 'dim' }, `${expired} older ${expired === 1 ? 'match has' : 'matches have'} expired: Valve no longer has the replay.`) : ''),
+        p.matches.length ? panel('Matches found', h('div', { class: 'cards' }, p.matches.map(m => matchCard(m, { go, player: p.id })))) : '',
     ];
 }
 

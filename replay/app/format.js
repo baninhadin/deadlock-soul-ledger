@@ -24,9 +24,13 @@ export function result(card) {
 /** the colour of a hero's side, for a card that has no full match to ask */
 export const sidesOf = card => ({ teams: Object.fromEntries([...card.h[0].map(x => [x, 'team_1']), ...card.h[1].map(x => [x, 'team_2'])]) });
 
+/** a match that is only queued has not asked for a key yet, so it is not "waiting for a key" */
+export const statusOf = item => item.status === 'waiting' && /to be downloaded/.test(item.reason || '') ? 'queued' : item.status;
+
 export const STATUS = {
     ready: null,
     old: ['Archive copy', 'Valve has deleted this replay, so only the older, smaller data is left'],
+    queued: ['In the queue', 'It is in line to be downloaded. Replays are fetched one at a time, the site\u2019s own players first'],
     waiting: ['Waiting for a key', 'The replay cannot be downloaded until a key for it turns up. It is asked for again on a schedule'],
     expired: ['Expired', 'Valve deletes replays after about 30 days, so this one can no longer be read'],
 };

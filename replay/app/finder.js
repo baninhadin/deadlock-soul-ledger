@@ -2,11 +2,22 @@
 // Results say what they are: a match shows its date, length, result and heroes, a player shows their record.
 // Names are not searched, and the server only ever answers a search, it never sends a list.
 import { h, face, heroArt } from './core.js';
-import { STATUS, ago, dateOf, minutes, result, sidesOf } from './format.js';
+import { STATUS, ago, dateOf, minutes, result, sidesOf, statusOf } from './format.js';
 
 const steamLink = text => /steamcommunity\.com\//i.test(text);
 
 function describe(item) {
+    if (item.type === 'unknown') {
+        return h('span', { class: 'f-row' }, h('span', { class: 'f-face f-plus' }, '+'),
+            h('span', { class: 'f-text' }, h('strong', {}, `Steam id ${item.id}`, h('em', {}, ' not on the site yet')),
+                h('span', {}, 'Add this player and their matches from the last three weeks are collected. It can take a while')),
+            h('span', { class: 'f-kind f-chip' }, 'Add player'));
+    }
+    if (item.type === 'player' && item.tracking) {
+        return h('span', { class: 'f-row' }, h('span', { class: 'f-face f-plus' }, '\u2026'),
+            h('span', { class: 'f-text' }, h('strong', {}, `Steam id ${item.id}`, h('em', {}, ' being collected')), h('span', {}, 'Added. Their matches show up here as their replays arrive')),
+            h('span', { class: 'f-kind' }, 'Player'));
+    }
     if (item.type === 'player') {
         const [hero] = item.top[0] || [];
         const record = `${item.games} ${item.games === 1 ? 'match' : 'matches'}, ${Math.round(item.wins / item.games * 100)}% won`;
@@ -17,7 +28,7 @@ function describe(item) {
                 h('span', {}, `${record} · last played ${ago(item.last)}`, item.top.length ? ` · plays ${item.top.map(([name]) => name).join(', ')}` : '')),
             h('span', { class: 'f-kind' }, 'Player'));
     }
-    const status = STATUS[item.status];
+    const status = STATUS[statusOf(item)];
     const card = item.h ? { h: item.h, k: item.k, win: item.win } : null;
     const sides = card && sidesOf(card);
     return h('span', { class: 'f-row' },
@@ -42,7 +53,7 @@ export function finder(input, list, { search, onPick }) {
     const note = text => {
         if (steamLink(text) && /\/id\//i.test(text)) return 'A profile name link cannot be read. Open the profile and use the link with a long number, steamcommunity.com/profiles/...';
         if (/^\d{1,3}$/.test(text)) return 'Keep typing: a match id has nine digits';
-        if (/^\d+$/.test(text) || steamLink(text)) return 'Nothing stored for that yet. Matches and players appear once their replays are collected';
+        if (/^\d+$/.test(text) || steamLink(text)) return 'Nothing stored for that yet';
         return 'Paste a match id, a Steam id or a Steam profile link. Names are not searched';
     };
     const paint = text => {

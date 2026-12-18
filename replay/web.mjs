@@ -1,13 +1,14 @@
 // The site: pages, match data and pictures. Friends' matches only for visitors from the internet;
 // a visitor on this PC (no Cloudflare header) sees every match that has been read.
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, statfsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { brotliCompress, brotliDecompress, constants, gzip, brotliDecompressSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { buildIndex, matchOut, playerOut, suggest } from './search.mjs';
-import { getMeta, hasSlices, listPlayers, pendingMatches, readBlobCompressed, readMatch, readMatches, readSliceCompressed } from './store.mjs';
+import { accountIdFrom, buildIndex, matchOut, playerOut, suggest } from './search.mjs';
+import { mayTrack } from './track.mjs';
+import { OUT, addPlayer, getMeta, setMeta, hasSlices, listPlayers, touchPlayer, pendingMatches, readBlobCompressed, readMatch, readMatches, readSliceCompressed } from './store.mjs';
 import { buildFriends, digestMatch } from './friends.mjs';
 
 export const SITE = 'https://deadlock.tole.lol';
@@ -90,6 +91,13 @@ const REASON = { queued: 'waiting to be downloaded', no_key: 'waiting for a key'
 const reasonFor = m => m.status === 'gone' ? 'replay deleted by Valve'
     : m.started && Date.now() - m.started > KEY_WINDOW_MS ? 'expired: past 21 days, no key saved'
     : REASON[m.status] || m.status;
+const trackTimes = new Map();       // address -> when it added players
+const readBody = request => new Promise((resolve, reject) => {
+    const parts = []; let size = 0;
+    request.on('data', chunk => { size += chunk.length; if (size > 2048) { reject(new Error('too big')); request.destroy(); } else parts.push(chunk); });
+    request.on('end', () => resolve(Buffer.concat(parts).toString('utf8')));
+    request.on('error', reject);
+});
 const cachedLists = { at: 0, friends: null, everything: null, index: null, counts: null };
 /** Accounts that asked to be left out: no search hit, no match listed for them on the public site, and their name is masked inside matches. */
 const hiddenAccounts = () => new Set((getMeta('hiddenAccounts', []) || []).map(String));
@@ -128,9 +136,10 @@ const digests = new Map();                   // match id -> { read_at, digest }
 let friendsWork = null;
 const nextTurn = () => new Promise(done => setImmediate(done));
 async function friendsData() {
-    const { friends: items } = lists();
-    const people = listPlayers();
+    // the friends page is about the people this PC follows, not the players visitors added
+    const people = listPlayers().filter(p => p.source !== 'visitor');
     const accounts = new Set(people.map(p => String(p.account_id)));
+    const items = lists().friends.filter(m => Object.keys(m.who).some(a => accounts.has(a)));
     const stamp = items.reduce((n, m) => Math.max(n, m.read_at), 0) + ':' + items.length + ':' + accounts.size;
     if (digests.get('stamp') === stamp) return digests.get('result');
     friendsWork ||= (async () => {
@@ -232,7 +241,7 @@ export async function finish(request, response, status, content, control = 'none
 export const sendText = (request, response, status, message) => finish(request, response, status, { type: TYPES.txt, body: Buffer.from(message) });
 
 /** Returns a request handler. `admin` gets first look at /admin paths. */
-export function createWebHandler({ admin, health }) {
+export function createWebHandler({ admin, health, fetcher }) {
     return async function handle(request, response) {
         const target = new URL(request.url, SITE);
         const url = target.pathname;
@@ -241,9 +250,42 @@ export function createWebHandler({ admin, health }) {
             if (!isLocal(request) && !process.env.ADMIN_REMOTE) return finish(request, response, 404, notFound(url));
             return admin(request, response, target);
         }
-        if (request.method !== 'GET' && request.method !== 'HEAD') return sendText(request, response, 405, 'Read only');
+        if (request.method !== 'GET' && request.method !== 'HEAD' && !(request.method === 'POST' && url === '/api/track')) return sendText(request, response, 405, 'Read only');
         const local = isLocal(request);
         const done = (status, content, control) => finish(request, response, status, content, control);
+
+        // a visitor adds a player: checked, limited, then queued behind everything the PC itself follows
+        if (request.method === 'POST') {
+            const reply = (status, body) => done(status, { type: TYPES.json, body: Buffer.from(JSON.stringify(body)) }, CACHE_CONTROL.none);
+            if (!local && tooMany(request.headers['cf-connecting-ip'] || request.socket.remoteAddress)) return sendText(request, response, 429, 'Slow down');
+            if (!/^application\/json/i.test(String(request.headers['content-type'] || ''))) return reply(415, { error: 'Send JSON.' });
+            if (request.headers.origin && request.headers.origin !== SITE && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(request.headers.origin)) return reply(403, { error: 'Not from this site.' });
+            let id = '';
+            try { id = accountIdFrom(String(JSON.parse(await readBody(request)).id || '').trim()); } catch { /* answered below */ }
+            if (!id) return reply(422, { error: 'That is not a Steam id. Use the number from steamcommunity.com/profiles/..., or an account id.' });
+            if (hiddenAccounts().has(id)) return reply(422, { error: 'Nothing can be added for that id.' });
+            if (listPlayers().some(p => String(p.account_id) === id)) return reply(200, { ok: true, id, already: true });
+            const address = request.headers['cf-connecting-ip'] || request.socket.remoteAddress;
+            const day = new Date().toISOString().slice(0, 10), counted = getMeta('trackDay', { day, n: 0 });
+            const free = statfsSync(OUT);
+            const verdict = local ? { ok: true } : mayTrack({ byIp: trackTimes.get(address) || [], today: counted.day === day ? counted.n : 0, visitors: listPlayers().filter(p => p.source === 'visitor').length, freeGb: free.bavail * free.bsize / 2 ** 30 });
+            if (!verdict.ok) return reply(verdict.status, { error: verdict.reason });
+            // is there anyone by that id, with a match in the last three weeks (older replays have no keys left)?
+            let history;
+            try { history = await fetch(`https://api.deadlock-api.com/v1/players/${id}/match-history`, { headers: { 'User-Agent': 'soul-ledger/1.0' }, signal: AbortSignal.timeout(15000) }); }
+            catch { return reply(502, { error: 'The match history service did not answer. Try again in a minute.' }); }
+            if (history.status === 404) return reply(422, { error: 'No Deadlock matches were found for that id.' });
+            if (!history.ok) return reply(502, { error: 'The match history service did not answer. Try again in a minute.' });
+            const matches = await history.json().catch(() => []);
+            if (!Array.isArray(matches) || !matches.length) return reply(422, { error: 'No Deadlock matches were found for that id.' });
+            if (!matches.some(m => m.start_time > Date.now() / 1000 - 21 * 86400)) return reply(422, { error: 'That player has no matches from the last three weeks. Valve deletes replays after about a month, so there is nothing left to read.' });
+            addPlayer(Number(id), `Player ${id}`, 'visitor');
+            touchPlayer(Number(id));
+            if (!local) { trackTimes.set(address, [...(trackTimes.get(address) || []).filter(t => Date.now() - t < 86400e3), Date.now()]); setMeta('trackDay', { day, n: (counted.day === day ? counted.n : 0) + 1 }); }
+            cachedLists.at = 0;
+            fetcher?.refreshNow();
+            return reply(200, { ok: true, id });
+        }
 
         if (url === '/healthz') return done(200, { type: TYPES.json, body: Buffer.from(JSON.stringify(health())) });
         if (url.startsWith('/api/') && !local && tooMany(request.headers['cf-connecting-ip'] || request.socket.remoteAddress)) return sendText(request, response, 429, 'Slow down');
@@ -288,16 +330,28 @@ export function createWebHandler({ admin, health }) {
         }
         const json = (body, control = CACHE_CONTROL.none) => done(200, { type: TYPES.json, body: Buffer.from(JSON.stringify(body)) }, control);
         // what was typed in the search box: a match id, or a Steam id. Names are not searched.
-        if (url === '/api/search') return json(suggest(lists().index, target.searchParams.get('q')));
+        if (url === '/api/search') {
+            const typed = target.searchParams.get('q'), found = suggest(lists().index, typed), account = accountIdFrom(String(typed || '').trim());
+            if (account && !found.some(r => r.type === 'player') && !hiddenAccounts().has(account)) {
+                const tracked = listPlayers().some(p => String(p.account_id) === account);
+                found.push(tracked ? { type: 'player', id: account, name: '', games: 0, wins: 0, last: 0, top: [], tracking: true } : { type: 'unknown', id: account });
+            }
+            return json(found);
+        }
         // the front desk: the newest editions and how many matches are in each state
         if (url === '/api/recent') { const l = lists(); return json({ matches: l.index.matches.slice(0, 12).map(matchOut), counts: l.counts }, CACHE_CONTROL.matches); }
         const playerId = /^\/api\/player\/(\d{3,12})$/.exec(url)?.[1];
         if (playerId) {
             const l = lists(), found = l.index.players.get(playerId);
-            if (!found) return done(404, notFound(url));
+            const tracked = visiblePlayers().find(p => String(p.account_id) === playerId);
+            if (!found && !tracked) return done(404, notFound(url));
+            // looking at an added player keeps their history fresh
+            if (tracked?.source === 'visitor' && Date.now() - tracked.requested_at > 3600e3) touchPlayer(tracked.account_id);
             const matches = l.index.matches.filter(m => m.card.p[playerId]).map(m => { const [hero, side, kills, deaths, assists] = m.card.p[playerId]; return { ...matchOut(m), me: { hero, side, kills, deaths, assists }, won: m.card.win === side }; });
             const waiting = l.pending.filter(m => playerId in m.who).map(m => ({ type: 'match', id: m.id, started: m.started, status: /^(expired|replay deleted)/.test(m.pending) ? 'expired' : 'waiting', reason: m.pending }));
-            return json({ ...playerOut(found), matches: [...waiting, ...matches].sort((a, b) => b.started - a.started).slice(0, 400) }, CACHE_CONTROL.matches);
+            const base = found ? playerOut(found) : { type: 'player', id: playerId, name: '', games: 0, wins: 0, last: 0, top: [] };
+            const collecting = tracked && (!tracked.checked_at ? 'history' : waiting.some(m => m.status === 'waiting') ? 'matches' : '');
+            return json({ ...base, tracking: collecting, matches: [...waiting, ...matches].sort((a, b) => b.started - a.started).slice(0, 400) }, CACHE_CONTROL.matches);
         }
         if (url === '/api/friends') {
             if (!local) return done(404, notFound(url));       // the friends page names every player we follow

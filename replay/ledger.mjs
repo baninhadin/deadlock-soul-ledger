@@ -80,7 +80,7 @@ const supervisor = {
     restart: name => { log(`${name}: restart requested`); stopChild(name); },
 };
 const health = () => ({ ok: true, uptime: Math.round((Date.now() - started) / 1000), tunnel: children.get('tunnel')?.running ? 'up' : 'down' });
-const handle = createWebHandler({ admin: createAdmin({ log, fetcher, supervisor, health, bot }), health });
+const handle = createWebHandler({ admin: createAdmin({ log, fetcher, supervisor, health, bot }), health, fetcher });
 
 const server = createServer((request, response) => {
     handle(request, response).catch(error => {

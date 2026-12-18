@@ -11,7 +11,7 @@ import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { createZstdDecompress } from 'node:zlib';
 import { announce } from './discord.mjs';
-import { OUT, getMeta, holdUpgrade, listPlayers, newestWaiting, nextToFetch, nextWithoutSlices, noteWanted, queueCounts, saveKey, saveMatch, setMeta, setState, db } from './store.mjs';
+import { OUT, getMeta, holdUpgrade, listPlayers, markChecked, newestWaiting, nextToFetch, nextWithoutSlices, noteWanted, queueCounts, saveKey, saveMatch, setMeta, setState, db } from './store.mjs';
 
 const API = 'https://api.deadlock-api.com/v1';
 const AGENT = { 'User-Agent': 'soul-ledger/1.0' };
@@ -22,6 +22,9 @@ const TEMP = join(OUT, 'downloads');
 
 const STEAM_KEYS_PER_HOUR = 3;          // the API's limit for keys it has to ask Steam for, without an API key
 const MIN_FREE_GB = 15;
+const VISITOR_RANK = 5e12;                     // fetch order: everything the PC's own players need comes first
+const VISITORS_PER_ROUND = 3;
+const VISITOR_MATCHES = 12;                    // newest matches of a visitor's player that get queued
 const RETRY_NO_KEY_MS = 3600e3;        // asking the database is free; only Steam is capped (3 an hour), and that is counted separately
 // a dropped connection is usually gone on the next try: wait 10 min, then 1 h, then 6 h, then daily, until the replay is too old
 const retryAfterFailure = tries => Date.now() + Math.min(24 * 3600e3, 10 * 60e3 * 6 ** Math.max(0, tries - 1));
@@ -182,7 +185,7 @@ export function createFetcher(log, { bot } = {}) {
     async function refresh() {
         phase('asking for histories');
         const turns = new Map();
-        for (const player of listPlayers()) {
+        for (const player of listPlayers().filter(p => p.source !== 'visitor')) {
             let history;
             try { history = await historyOf(player); }
             catch (error) { log(`history failed for ${player.name}: ${error.message}`); continue; }
@@ -194,6 +197,27 @@ export function createFetcher(log, { bot } = {}) {
                 seen.friends.push(player.account_id);
                 turns.set(match.match_id, seen);
             });
+            await sleep(500);
+        }
+        // players a visitor added: a few a round, only their last three weeks (older replays have no keys), and always behind the people this PC follows
+        const now = Date.now(), recent = now / 1000 - 21 * 86400;
+        const due = listPlayers().filter(p => p.source === 'visitor' && (p.checked_at === 0 || (p.checked_at < now - 24 * 3600e3 && p.requested_at > now - 7 * 86400e3))).slice(0, VISITORS_PER_ROUND);
+        for (const player of due) {
+            try {
+                const history = (await getJson(`${API}/players/${player.account_id}/match-history`)).filter(m => m.start_time > recent).sort((a, b) => b.start_time - a.start_time).slice(0, VISITOR_MATCHES);
+                history.forEach((match, position) => {
+                    const rank = VISITOR_RANK + Math.floor(position / 3) * 1e10 + (2e9 - match.start_time) + 1;
+                    const seen = turns.get(match.match_id) || { id: match.match_id, started: match.start_time, friends: [], rank };
+                    seen.rank = Math.min(seen.rank, rank);
+                    seen.friends.push(player.account_id);
+                    turns.set(match.match_id, seen);
+                });
+                markChecked(player.account_id);
+                log(`visitor player ${player.account_id}: ${history.length} recent matches queued`);
+            } catch (error) {
+                if (error.status === 404) markChecked(player.account_id);          // nobody by that id: do not ask again today
+                else log(`history failed for visitor player ${player.account_id}: ${error.message}`);
+            }
             await sleep(500);
         }
         noteWanted([...turns.values()]);

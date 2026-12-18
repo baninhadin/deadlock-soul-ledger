@@ -89,6 +89,9 @@ The site has a front desk with one search box. It takes a match id (or its first
 
 Visitors never receive a list of players, the friends page is only served to the PC running the site, and the text search engines see names nobody.
 
+### Adding a player
+Search a Steam id the site does not have and it offers to add them. It checks the id has a Deadlock match from the last three weeks (older replays have no keys left), queues up to 12 of their newest matches behind everything the PC itself follows, and the player's file fills in as each replay is read. The limits are in `replay/track.mjs`: 3 added players a day per address, 40 a day in all, 300 in all, and none when the data drive has under 30 GB free. The `Origin` of the request must be the site itself.
+
 To leave someone out of the site: `node replay/hide.mjs <account id or Steam profile link>` (add `--undo` to show them again, `--list` to see who is hidden). They disappear from the search, their name is masked inside every match, and matches are no longer listed for them. The site notices within about 15 seconds. The footer links to a "Remove my data" issue for anyone who asks.
 
 ## Parts

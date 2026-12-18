@@ -203,7 +203,28 @@ function go(params = {}) {
     scrollTo(0, 0);
     route();
 }
-const pick = item => go(item.type === 'player' ? { player: item.id } : { match: item.id });
+/** a short message that goes by itself, for the things a page does not have room to explain */
+function toast(text) {
+    let box = $('toast');
+    if (!box) { box = h('div', { id: 'toast', role: 'status', 'aria-live': 'polite' }); document.body.append(box); }
+    box.textContent = text;
+    box.classList.add('on');
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => box.classList.remove('on'), 7000);
+}
+
+/** ask the site to collect a player it does not have yet, then open their file */
+async function addPlayer(id) {
+    toast('Looking that player up\u2026');
+    try {
+        const response = await fetch('/api/track', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+        const answer = await response.json().catch(() => ({}));
+        if (!response.ok) { toast(answer.error || 'That did not work. Try again in a minute.'); return; }
+        toast(answer.already ? 'That player is already here.' : 'Added. Their matches are being collected.');
+        go({ player: id });
+    } catch { toast('That did not work. Check your connection and try again.'); }
+}
+const pick = item => item.type === 'unknown' ? addPlayer(item.id) : go(item.type === 'player' ? { player: item.id } : { match: item.id });
 const desk = { go, search, pick };
 
 /** what the address says: ?match= opens a match, ?player= a player's file, nothing is the front desk */
@@ -233,7 +254,19 @@ function route() {
     const ticket = state.page = (state.page || 0) + 1;
     const draw = (promise, page) => promise.then(data => { if (ticket === state.page) $('view').replaceChildren(...page(data)); },
         error => { if (ticket === state.page) $('view').replaceChildren(...missing(error.message, desk)); });
-    if (player) draw(getJson('/api/player/' + player), data => playerPage(data, desk));
+    if (player) {
+        draw(getJson('/api/player/' + player), data => playerPage(data, desk));
+        // a file that is still filling up looks again every half minute
+        state.timer = setInterval(async () => {
+            try {
+                const fresh = await getJson('/api/player/' + player, 1);
+                if (ticket !== state.page) return;
+                const again = JSON.stringify(fresh);
+                if (again !== state.lastPlayer) { state.lastPlayer = again; $('view').replaceChildren(...playerPage(fresh, desk)); }
+                if (!fresh.tracking) clearInterval(state.timer);
+            } catch { /* the next look tries again */ }
+        }, 30000);
+    }
     else draw(getJson('/api/recent'), data => landingPage(data, desk));
 }
 

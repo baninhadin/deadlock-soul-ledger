@@ -42,6 +42,7 @@ run('match slices work (offline)', process.execPath, [join(REPLAY, 'test_slices.
 run('discord message works (offline)', process.execPath, ['--disable-warning=ExperimentalWarning', join(REPLAY, 'test_discord.mjs')]);
 run('search and match cards work (offline)', process.execPath, ['--disable-warning=ExperimentalWarning', join(REPLAY, 'test_search.mjs')]);
 run('match card works (offline)', process.execPath, [join(REPLAY, 'test_card.mjs')]);
+run('adding players is limited (offline)', process.execPath, [join(REPLAY, 'test_track.mjs')]);
 run('production bundle builds', process.execPath, ['build.mjs'], REPLAY, { ...process.env, DIST_DIR: join(tmpdir(), 'soul-ledger-verify-dist') + sep });
 
 if (existsSync(join(ROOT, 'out', 'game', 'abilities.vdata')) && existsSync(join(REPLAY, 'app', 'img', 'gamedata.json'))) {

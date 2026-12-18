@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.0] - 2026-12-18
+Any player can be added.
+
+- Search a Steam id the site does not have and it offers to add them. Their matches from the last three weeks are queued and the player's file fills in as each replay is read, with a progress page that checks again by itself
+- Added players always come after the players this PC follows, a few per round, so they cannot starve your own matches
+- Limits: 3 added players a day per address, 40 a day in all, 300 in all, and none when the drive has under 30 GB free. The request must come from the site itself
+- Added players stay off the friends page
+- A match that is only queued is labelled "In the queue", not "Waiting for a key"
+- Tests for the limits (`test_track.mjs`)
+
 ## [0.3.0] - 2026-12-18
 A real front door.
 
