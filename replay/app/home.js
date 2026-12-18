@@ -47,7 +47,7 @@ export function landingPage(data, { go, search, pick }) {
         heading('The front desk', 'Find a match or a player', 'Paste a match id, a Steam id or a Steam profile link'),
         h('div', { class: 'desk' },
             h('div', { class: 'finder big' }, input, list),
-            h('p', { class: 'dim' }, 'A match id is the number in Deadlock\u2019s match history. A Steam id is the long number in steamcommunity.com/profiles/..., or your account id. Custom profile links like steamcommunity.com/id/yourname work too. Names are not searched.')),
+            h('p', { class: 'dim' }, 'A match id is the number in Deadlock\u2019s match history. A Steam id is the long number in steamcommunity.com/profiles/..., or your account id. A custom Steam name works too: for steamcommunity.com/id/Puppil just type Puppil. Game names are not searched.')),
         panel('Latest editions', h('div', { class: 'cards' }, data.matches.map(m => matchCard(m, { go })))),
         h('div', { class: 'grid cols2' },
             panel('How matches get here',

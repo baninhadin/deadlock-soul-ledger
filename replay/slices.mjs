@@ -15,6 +15,8 @@ const CELL = 512, ORIGIN = 32768;                                    // world po
 const ORIGIN_KEY = 'CBodyComponent.m_skeletonInstance.m_vecOrigin.';
 const BULLET = 1, MELEE = 3;
 const PARRIED_STUN = 2538815426;
+const DEBUFFS = JSON.parse(readFileSync(fileURLToPath(new URL('./modifiers.json', import.meta.url)), 'utf8'));   // modifier code -> [kind, ability]
+export const STATUS_KINDS = ['stunned', 'slowed', 'silenced', 'rooted', 'disarmed'];
 
 // controller field -> short name used by the page
 const LIVE = {
@@ -131,7 +133,32 @@ export function buildSlices(rich) {
         const by = heroOfPawn[effect.caster & 0x3fff], on = heroOfPawn[effect.parent & 0x3fff];
         if (by !== undefined && on !== undefined && team[heroes[by]] !== team[heroes[on]]) parries.push([Math.round(tick / rich.tickRate * 10) / 10, by, on]);
     }
-    return { series, damage, combat: { heroes, team, custom, parries }, lite, bins };
+    // ---- status: when each hero was stunned, slowed, silenced, rooted or disarmed, for the rings on the map ----
+    // an effect opens when it appears and closes when it is removed, replaced, or its duration runs out
+    const open = new Map(), spans = [];
+    const close = (id, tick) => {
+        const d = open.get(id);
+        if (!d) return;
+        open.delete(id);
+        const planned = d.duration > 0 ? d.refreshed + d.duration * rich.tickRate : d.refreshed + rich.tickRate;
+        const end = Math.max(d.start + 1, tick !== null ? Math.min(tick, d.duration > 0 ? planned : tick) : planned);
+        spans.push([d.hero, STATUS_KINDS.indexOf(d.kind), Math.round(d.start / rich.tickRate * 10) / 10, Math.round(end / rich.tickRate * 10) / 10]);
+    };
+    for (const [tick, id, effect] of rich.modifiers || []) {
+        const now = open.get(id);
+        if (now && (now.serial !== effect.serialNumber || effect.entryType !== 1)) close(id, now.serial === effect.serialNumber ? tick : null);
+        const kind = effect.entryType === 1 && DEBUFFS[effect.modifierSubclass]?.[0];
+        const hero = heroOfPawn[effect.parent & 0x3fff];
+        if (!kind || hero === undefined || !STATUS_KINDS.includes(kind)) continue;
+        const d = open.get(id) || { serial: effect.serialNumber, kind, hero, start: tick };
+        d.refreshed = tick;
+        d.duration = effect.duration > 0 ? effect.duration : 0;
+        open.set(id, d);
+    }
+    for (const id of [...open.keys()]) close(id, null);
+    spans.sort((a, b) => a[2] - b[2]);
+    const status = { seconds, heroes, team, kinds: STATUS_KINDS, spans };
+    return { series, damage, combat: { heroes, team, custom, parries }, lite, bins, status };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

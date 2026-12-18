@@ -1,5 +1,5 @@
 // The two signature views: the match played back with souls flying between heroes, and the soul web.
-import { state, store, h, s, panel, hero, face, side, color, num, short, signed, clock, teamName, heroArt, tip, choice } from './core.js';
+import { state, store, h, s, panel, hero, face, side, color, num, short, signed, clock, teamName, heroArt, tip, choice, clocks, loadSlice, legend } from './core.js';
 import { mapBase, marker, structures } from './views-b.js';
 import { mapFx } from './mapfx.js';
 import { statPanels } from './stats.js';
@@ -7,6 +7,9 @@ import { momentBoard } from './moment.js';
 
 const FLIGHT_SECONDS = 1.1;   // real time an orb takes to reach its collector
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// the rings on a hero that is stunned, slowed, silenced, rooted or disarmed: the first in the list wins when several apply
+const RINGS = [['stunned', '#f2c200', ''], ['silenced', '#a66bff', '2 5'], ['rooted', '#4fc76a', '10 5'], ['disarmed', '#ff7a2a', ''], ['slowed', '#2a8cff', '6 6']];
 
 function balances(m, until) {
     const net = Object.fromEntries(m.heroes.map(x => [x, 0]));
@@ -50,6 +53,38 @@ export function story(m, focus) {
         tokens.append(g);
         return [x, g];
     }));
+
+    // stuns, slows and the like (the full extract has them; an older match simply has no rings)
+    const rings = {};
+    for (const x of m.heroes) {
+        const g = token[x], radius = (x === focus ? 40 : 31) + 7;
+        rings[x] = s('circle', { r: radius, fill: 'none', 'stroke-width': 4, class: 'fx-ring', visibility: 'hidden', 'pointer-events': 'none' });
+        g.append(rings[x]);
+    }
+    let statuses = null;
+    const { toReplay } = clocks(m);
+    if (m.rich) loadSlice(m, 'status').then(slice => {
+        if (!slice) return;
+        statuses = Object.fromEntries(slice.heroes.map((name, i) => [name, slice.spans.filter(sp => sp[0] === i).map(sp => [slice.kinds[sp[1]], sp[2], sp[3]])]));
+        paintRings(t);
+        ringKey.hidden = !slice.spans.length;
+    });
+    const ringKey = h('span', { class: 'ring-key', hidden: true }, h('span', {}, 'Rings on a hero:'), legend(RINGS.map(([name, colour]) => [name, colour])));
+    function paintRings(at) {
+        if (!statuses) return;
+        const now = toReplay(at);
+        for (const x of m.heroes) {
+            const active = new Set();
+            for (const [kind, from, to] of statuses[x] || []) if (now >= from && now < to) active.add(kind);
+            const top = RINGS.find(([name]) => active.has(name));
+            const ring = rings[x];
+            if (!top) { ring.setAttribute('visibility', 'hidden'); continue; }
+            ring.setAttribute('visibility', 'visible');
+            ring.setAttribute('stroke', top[1]);
+            if (top[2]) ring.setAttribute('stroke-dasharray', top[2]); else ring.removeAttribute('stroke-dasharray');
+            ring.setAttribute('class', top[0] === 'stunned' ? 'fx-ring fx-pulse' : 'fx-ring');
+        }
+    }
 
     const times = m.track.times;
     const place = (x, t) => {
@@ -159,6 +194,7 @@ export function story(m, focus) {
         board.update(t);
         standing.update(t);
         fx.update(t);
+        paintRings(t);
         tell(t);
         head.setAttribute('x1', LX(t));
         head.setAttribute('x2', LX(t));
@@ -188,6 +224,10 @@ export function story(m, focus) {
         }
     }
 
+    const SPEEDS = [['5', '0.25x'], ['10', '0.5x'], ['20', '1x'], ['40', '2x'], ['80', '4x'], ['160', '8x']];
+    // an older saved choice (8, 45, 100) lands on the nearest multiple
+    const speedKey = () => { const want = Number(choice('speed', store.get('speed') || '20')); return SPEEDS.reduce((a, b) => Math.abs(Number(b[0]) - want) < Math.abs(Number(a[0]) - want) ? b : a)[0]; };
+    const speed = () => Number(speedKey());
     const play = h('button', { type: 'button', class: 'play' });
     const label = () => { play.textContent = playing ? 'Pause' : 'Play'; };
     const loop = now => {
@@ -195,7 +235,7 @@ export function story(m, focus) {
         const elapsed = last ? Math.min(.1, (now - last) / 1000) : 0;
         last = now;
         if (playing) {
-            t = Math.min(m.duration, t + elapsed * Number(choice('speed', store.get('speed') || '20')));
+            t = Math.min(m.duration, t + elapsed * speed());
             let fired = false;
             while (next < m.events.length && m.events[next].t <= t) { launch(m.events[next]); next++; fired = true; }
             if (fired) rank(t);
@@ -219,8 +259,9 @@ export function story(m, focus) {
         if (step) { seek(t + step); e.preventDefault(); }
     });
 
-    const speeds = h('select', { 'aria-label': 'Playback speed', onchange: e => { state.ui.speed = e.target.value; store.set('speed', e.target.value); } },
-        [['8', 'Slow'], ['20', 'Normal'], ['45', 'Fast'], ['100', 'Very fast']].map(([v, text]) => h('option', { value: v, selected: choice('speed', store.get('speed') || '20') === v ? '' : undefined }, text)));
+    // 1x is the pace the map has always run at (20 match seconds for every real second); the others are multiples of it
+    const speeds = h('select', { 'aria-label': 'Playback speed', title: '1x is 20 match seconds for every real second', onchange: e => { state.ui.speed = e.target.value; store.set('speed', e.target.value); } },
+        SPEEDS.map(([v, text]) => h('option', { value: v, selected: speedKey() === v ? '' : undefined }, text)));
 
     label();
     seek(t);
@@ -229,6 +270,6 @@ export function story(m, focus) {
 
     return h('div', { class: 'story' },
         // controls sit above the map so they are on screen without scrolling
-        h('div', { class: 'stage' }, h('div', { class: 'panel transport' }, play, stamp, timeline, speeds, h('p', { class: 'mark-key' }, 'On the bar: \u25c6 objective lost, \u25cf Rift, big \u25c6 Mid Boss, bars are fights and urn carries')), caption, h('div', { class: 'board' }, svg)),
+        h('div', { class: 'stage' }, h('div', { class: 'panel transport' }, play, stamp, timeline, speeds, h('p', { class: 'mark-key' }, 'On the bar: \u25c6 objective lost, \u25cf Rift, big \u25c6 Mid Boss, bars are fights and urn carries', ringKey)), caption, h('div', { class: 'board' }, svg)),
         h('div', { class: 'side' }, board.node, h('section', { class: 'panel' }, h('h2', {}, 'Soul swing so far'), ranking), extras?.side, extras?.below));
 }

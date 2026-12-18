@@ -626,3 +626,22 @@ a.card .chip { justify-self: start; font: 700 11px var(--head); letter-spacing: 
 .dateline input#find:focus { width: min(62ch, 64vw); }
 @media (max-width: 700px) { .dateline input#find:focus { width: 100%; } .dateline label.find { flex: 1 1 100%; } .dateline .finder { flex: 1; } }
 @media (max-width: 700px) { .dateline label.find { flex-direction: row; flex-wrap: nowrap; align-items: baseline; } .dateline label.find .finder { flex: 1 1 auto; min-width: 0; } .dateline input#find, .dateline input#find:focus { width: 100%; max-width: none; box-sizing: border-box; } }
+
+/* ---- Finance: which heroes to show, and what each soul source is ---- */
+.hero-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: -6px 0 14px; justify-content: center; }
+.hero-filter .hf-label { font: 700 13px var(--head); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin-right: 4px; }
+.hero-filter > button { padding: 3px 10px; font-size: 13px; }
+.hf-faces { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 6px; }
+.hf-hero { padding: 1px !important; border: 2px solid transparent !important; opacity: .55; border-radius: 50%; }
+.hf-hero .face { width: 30px; height: 30px; }
+.hf-hero[aria-pressed="true"] { opacity: 1; border-color: var(--rule) !important; background: var(--paper-dark); }
+.hf-hero:hover, .hf-hero:focus-visible { opacity: 1; }
+dl.means { margin: 0; display: grid; gap: 4px 0; }
+dl.means dt { display: flex; align-items: center; gap: 8px; margin-top: 8px; font: 900 15px var(--serif); }
+dl.means dt i { flex: none; width: 12px; height: 12px; border: 1px solid #0006; }
+dl.means dd { margin: 0 0 0 20px; font-size: 14px; line-height: 1.4; color: var(--dim); }
+.go { margin-top: 6px; }
+.count-help { max-width: 780px; margin: 0 auto 14px; text-align: center; font-size: 13px; }
+.ring-key { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin-left: 14px; vertical-align: middle; }
+.ring-key[hidden] { display: none; }
+.ring-key .legend { display: inline-flex; margin: 0; gap: 0 10px; }

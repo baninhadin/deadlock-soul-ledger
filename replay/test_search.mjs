@@ -36,6 +36,9 @@ assert.deepEqual(Object.keys(suggest(index, '111111111')[0]).sort(), ['games', '
 assert.equal(vanityFrom('https://steamcommunity.com/id/Some_Name-1/'), 'Some_Name-1');
 assert.equal(vanityFrom('steamcommunity.com/id/ab?x=1'), 'ab');
 assert.equal(vanityFrom('https://steamcommunity.com/profiles/76561198071467169'), '', 'a numbered link is not a custom name');
-assert.equal(vanityFrom('Some_Name'), '', 'only a link counts');
+assert.equal(vanityFrom('Puppil'), 'Puppil', 'the name part of a link alone works too');
+assert.equal(vanityFrom('  Some_Name '), 'Some_Name');
+assert.equal(vanityFrom('123456789'), '', 'a number is an id, not a name');
+assert.equal(vanityFrom('two words'), '', 'a space is not part of a name');
 assert.equal(vanityFrom('https://steamcommunity.com/id/x'), '', 'one letter is not a name');
 console.log('search works');

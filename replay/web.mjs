@@ -8,7 +8,7 @@ import { brotliCompress, brotliDecompress, constants, gzip, brotliDecompressSync
 import { fileURLToPath } from 'node:url';
 import { accountIdFrom, buildIndex, matchOut, playerOut, suggest, vanityFrom } from './search.mjs';
 import { mayTrack } from './track.mjs';
-import { OUT, addPlayer, getMeta, setMeta, hasSlices, listPlayers, touchPlayer, pendingMatches, readBlobCompressed, readMatch, readMatches, readSliceCompressed } from './store.mjs';
+import { OUT, addPlayer, getMeta, setMeta, hasSlice, hasSlices, listPlayers, touchPlayer, pendingMatches, readBlobCompressed, readMatch, readMatches, readSliceCompressed } from './store.mjs';
 import { buildFriends, digestMatch } from './friends.mjs';
 
 export const SITE = 'https://deadlock.tole.lol';
@@ -364,6 +364,8 @@ export function createWebHandler({ admin, health, fetcher }) {
                 const tracked = listPlayers().some(p => String(p.account_id) === account);
                 found.push(tracked ? { type: 'player', id: account, name: '', games: 0, wins: 0, last: 0, top: [], tracking: true } : { type: 'unknown', id: account });
             }
+            // say which Steam profile name the result came from, so a stranger with the same name is not taken for someone else
+            if (custom) for (const r of found) if (r.type === 'player' || r.type === 'unknown') r.via = custom;
             return json(found);
         }
         // the front desk: the newest editions and how many matches are in each state
@@ -396,11 +398,11 @@ export function createWebHandler({ admin, health, fetcher }) {
             const body = [...(local ? l.everything : l.friends), ...l.pending].sort((a, b) => Number(b.id) - Number(a.id));
             return done(200, await entry(local ? 'matches-local' : 'matches', () => ({ body: JSON.stringify(body), stamp: l.at }), TYPES.json), CACHE_CONTROL.matches);
         }
-        const slice = /^\/api\/match\/(\d{1,12})\/(series|damage|combat|lite|bins)$/.exec(url);
+        const slice = /^\/api\/match\/(\d{1,12})\/(series|damage|combat|lite|bins|status)$/.exec(url);
         if (slice) {
             const [, sliceId, name] = slice;
             const owned = (local ? lists().everyId : lists().byId).get(sliceId);
-            if (!owned || !hasSlices(Number(sliceId))) return done(404, notFound(url));
+            if (!owned || !hasSlices(Number(sliceId)) || (name === 'status' && !hasSlice(Number(sliceId), 'status'))) return done(404, notFound(url));
             const compressed = readSliceCompressed(Number(sliceId), name);
             const hit = await entry(`slice:${sliceId}:${name}:${compressed.length}`, () => ({ body: Buffer.alloc(0), compressed, stamp: `${owned.read_at}:${compressed.length}` }), TYPES.json);
             return done(200, { ...hit, body: undefined, type: TYPES.json, etag: `W/"${sliceId}-${name}-${owned.read_at}-${compressed.length}"` }, CACHE_CONTROL.match);

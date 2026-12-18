@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.5.0] - 2026-12-19
+From a round of feedback.
+
+- **Finance:** pick which heroes the charts show (all 12, one team, only the focus hero, or any mix). A new panel says what each soul source is: kills, assists, lane creeps, neutrals, bosses (the enemy's buildings), treasure (mostly the Soul Urn), denies, team bonus, boxes and the item sources
+- **Less repeating:** damage, damage taken, healing and blocked damage keep their lobby chart in Finance, and their breakdown by source now lives only in Ballistics, which gains a Damage taken tab. Finance links across
+- **Follow the souls:** rings on the heroes while they are stunned, slowed, silenced, rooted or disarmed, with a key. Cut from the full extract into a new `status` slice (`replay/backfill_status.mjs` made it for stored matches)
+- **Playback speed:** 0.25x to 8x. 1x is the pace the map always had (20 match seconds per second)
+- **Box score:** a line under the count switch says what In game, Players, Others and Everything mean
+- **Search:** just the custom name of a Steam profile works, so `Puppil` finds steamcommunity.com/id/Puppil. Results say which Steam profile name they came from
+
 ## [0.4.1] - 2026-12-18
 - Custom Steam profile links (steamcommunity.com/id/name) work in the search and when adding a player. The name is looked up on the public profile page, so no key is needed
 - Messages say what happened and what to do, with a title and a sentence, and a calmer look: a small marker for tips and warnings, a spinner while Steam is asked

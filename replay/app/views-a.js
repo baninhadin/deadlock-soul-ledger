@@ -1,5 +1,6 @@
 import { soulWeb } from './soulweb.js';
 import { SCOPE, MODES, counted, breakdownPanel } from './scope.js';
+import { takenPanels } from './taken.js';
 import { KINDS, h, s, panel, table, bars, legend, toggle, choice, loadSlice, clocks, mitigation, lineChart, tip, num, short, signed, pct, clock, total, hero, side, color, teamName, face, icon, named, donut, tint, heroArt, nice } from './core.js';
 
 const rank = (m, focus, key) => 1 + m.heroes.filter(x => (m.summary[x][key] || 0) > (m.summary[focus][key] || 0)).length;
@@ -105,6 +106,12 @@ export function scoreboard(m, focus) {
     return [
         toggle('board', [['basics', 'Basics'], ['combat', 'Combat'], ['tanking', 'Tanking'], ['support', 'Support'], ['farm', 'Farm']], 'basics'),
         h('div', { class: 'count-switch' }, h('span', {}, 'Count'), toggle('count', MODES, 'game')),
+        h('p', { class: 'dim count-help' }, ({
+            game: 'In game: the numbers exactly as the game\u2019s own end-of-match screen shows them. Each column counts something different (kills are players only, mitigated includes everything), and the small tag under a column name says which.',
+            players: 'Players: only what happened between heroes. Damage to and from enemy heroes, kills of heroes, souls from kills.',
+            others: 'Others: only what involved everything that is not a hero: troopers, neutral camps, bosses and buildings.',
+            all: 'Everything: heroes and everything else added together, so every column counts the same way. This will not match the game\u2019s screen, which mixes the two.',
+        })[choice('count', 'game')]),
         panel(null, table('board-' + group, columns, order, { rowClass: x => x === focus ? 'focus' : undefined })),
         h('p', { class: 'dim' }, 'Bold is the best in the lobby. Click a column name to sort.'),
         breakdownPanel(m, focus),
@@ -161,7 +168,7 @@ export function souls(m, focus) {
     ];
 }
 
-const DAMAGE_TYPES = [['Damage', 'Damage'], ['Healing', 'Healing'], ['Mitigated', 'Mitigated'], ['CrowdControl', 'Crowd control'], ['HealPrevented', 'Heal prevented'], ['LethalDamage', 'Killing damage']];
+const DAMAGE_TYPES = [['Damage', 'Damage'], ['Taken', 'Damage taken'], ['Healing', 'Healing'], ['Mitigated', 'Mitigated'], ['CrowdControl', 'Crowd control'], ['HealPrevented', 'Heal prevented'], ['LethalDamage', 'Killing damage']];
 
 /** What built up over the match: every hero's permanent stacks, at ten-minute marks, and a step line for the chosen hero. */
 function stacksPanel(m, focus) {
@@ -213,6 +220,7 @@ function damageOverTime(m, focus) {
 
 export function damage(m, focus) {
     const type = choice('damageType', 'Damage');
+    if (type === 'Taken') return [h('p', { class: 'dim' }, `Everything that hurt ${focus}: enemy heroes by ability, then troopers, camps, towers and bosses.`), toggle('damageType', DAMAGE_TYPES, 'Damage'), takenPanels(m, focus)];
     const enemies = m.heroes.filter(x => m.teams[x] !== m.teams[focus]);
     const mine = sources(m, focus, type).map(x => ({ name: x.source, v: total(x.targets) }));
     const merged = Object.entries(mine.reduce((a, x) => (a[x.name] = (a[x.name] || 0) + x.v, a), {})).sort((a, b) => b[1] - a[1]);

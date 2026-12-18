@@ -13,13 +13,13 @@ function describe(item) {
     if (item.type === 'hint') return notice(item.tone, item.title, item.text);
     if (item.type === 'unknown') {
         return h('span', { class: 'f-row' }, h('span', { class: 'f-face f-plus' }, '+'),
-            h('span', { class: 'f-text' }, h('strong', {}, `Steam id ${item.id}`, h('em', {}, ' not on the site yet')),
+            h('span', { class: 'f-text' }, h('strong', {}, item.via ? `Steam profile "${item.via}"` : `Steam id ${item.id}`, h('em', {}, item.via ? ` Steam id ${item.id}, not on the site yet` : ' not on the site yet')),
                 h('span', {}, 'Add this player and their matches from the last three weeks are collected. It can take a while')),
             h('span', { class: 'f-kind f-chip' }, 'Add player'));
     }
     if (item.type === 'player' && item.tracking) {
         return h('span', { class: 'f-row' }, h('span', { class: 'f-face f-plus' }, '\u2026'),
-            h('span', { class: 'f-text' }, h('strong', {}, `Steam id ${item.id}`, h('em', {}, ' being collected')), h('span', {}, 'Added. Their matches show up here as their replays arrive')),
+            h('span', { class: 'f-text' }, h('strong', {}, item.via ? `Steam profile "${item.via}"` : `Steam id ${item.id}`, h('em', {}, ' being collected')), h('span', {}, 'Added. Their matches show up here as their replays arrive')),
             h('span', { class: 'f-kind' }, 'Player'));
     }
     if (item.type === 'player') {
@@ -28,7 +28,7 @@ function describe(item) {
         return h('span', { class: 'f-row' },
             hero ? h('span', { class: 'f-face' }, face({ teams: {} }, hero)) : h('span', { class: 'f-face' }),
             h('span', { class: 'f-text' },
-                h('strong', {}, item.name || `Player ${item.id}`, h('em', {}, ' Steam id ', item.id)),
+                h('strong', {}, item.name || `Player ${item.id}`, h('em', {}, item.via ? ` Steam profile "${item.via}", id ${item.id}` : ` Steam id ${item.id}`)),
                 h('span', {}, `${record} · last played ${ago(item.last)}`, item.top.length ? ` · plays ${item.top.map(([name]) => name).join(', ')}` : '')),
             h('span', { class: 'f-kind' }, 'Player'));
     }
@@ -58,8 +58,9 @@ export function finder(input, list, { search, onPick }) {
     const nothing = text => {
         if (/^\d{1,3}$/.test(text)) return ['info', 'Keep typing', 'A match id has nine digits. Paste more of it, or a Steam id.'];
         if (/^\d{4,}$/.test(text)) return ['info', 'No match like that here yet', 'No stored match starts with those digits. If it is a Steam id, paste the whole number.'];
+        if (/^[A-Za-z0-9_-]{2,64}$/.test(text)) return ['info', `No Steam profile called "${text}"`, 'This looks up Steam custom names, the part after steamcommunity.com/id/. Check the spelling, or paste the whole profile link.'];
         if (steamLink(text)) return ['info', 'Nothing for that link', 'Paste a profile link like steamcommunity.com/profiles/765\u2026 or steamcommunity.com/id/yourname.'];
-        return ['info', 'That looks like a name', 'Names are not searched. Paste a match id, a Steam id, or a link to a Steam profile (custom links like steamcommunity.com/id/yourname work too).'];
+        return ['info', 'Not something we can look up', 'Type a match id, a Steam id, a Steam profile link, or just the custom name from one, like Puppil from steamcommunity.com/id/Puppil.'];
     };
     const paint = text => {
         const id = n => `${list.id}-${n}`;
@@ -73,6 +74,7 @@ export function finder(input, list, { search, onPick }) {
         clearTimeout(timer);
         const text = input.value.trim();
         if (!text) { close(); return; }
+        const slow = /^[A-Za-z0-9_-]{2,64}$/.test(text) && !/^\d+$/.test(text) || steamLink(text);
         timer = setTimeout(async () => {
             const mine = ++ticket;
             let found;
@@ -86,7 +88,7 @@ export function finder(input, list, { search, onPick }) {
             if (!items.length && found.length) { list.replaceChildren(...found.map(hint => h('li', { class: 'finder-note', role: 'presentation' }, describe(hint)))); list.hidden = false; input.setAttribute('aria-expanded', 'true'); return; }
             paint(text);
             if (items.length === 1) mark(0);
-        }, 150);
+        }, slow ? 550 : 150);
     });
     input.addEventListener('keydown', event => {
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {

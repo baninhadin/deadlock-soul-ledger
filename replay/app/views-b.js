@@ -165,6 +165,26 @@ export function team(m, focus) {
 
 // ---- graphs ----
 
+/** Which heroes the Finance charts show: nobody picked means all twelve. */
+const picked = () => state.ui.fshow || [];
+const heroesShown = m => { const chosen = picked().filter(x => m.heroes.includes(x)); return chosen.length ? m.heroes.filter(x => chosen.includes(x)) : m.heroes; };
+const shownName = (m, focus) => { const only = heroesShown(m); return only.length === 12 ? `${focus} against the lobby` : only.length === 1 ? only[0] : `${only.length} heroes`; };
+function heroFilter(m, focus) {
+    const chosen = picked().filter(x => m.heroes.includes(x));
+    const set = list => { state.ui.fshow = list; draw(); };
+    const team = t => m.heroes.filter(x => m.teams[x] === t);
+    const same = (a, b) => a.length === b.length && a.every(x => b.includes(x));
+    return h('div', { class: 'hero-filter', role: 'group', 'aria-label': 'Which heroes to show' },
+        h('span', { class: 'hf-label' }, 'Show'),
+        h('button', { type: 'button', 'aria-pressed': String(!chosen.length), onclick: () => set([]) }, 'All 12'),
+        ['team_1', 'team_2'].map(t => h('button', { type: 'button', 'aria-pressed': String(same(chosen, team(t))), onclick: () => set(team(t)) }, teamName(t))),
+        h('button', { type: 'button', 'aria-pressed': String(chosen.length === 1 && chosen[0] === focus), onclick: () => set([focus]) }, `Only ${focus}`),
+        h('span', { class: 'hf-faces' }, m.heroes.map(x => h('button', {
+            type: 'button', class: 'hf-hero', title: x, 'aria-label': x, 'aria-pressed': String(chosen.includes(x)),
+            onclick: () => set(chosen.includes(x) ? chosen.filter(y => y !== x) : [...chosen, x]),
+        }, face(m, x)))));
+}
+
 const METRICS = [['netWorth', 'Net worth'], ['playerDamage', 'Hero damage'], ['playerDamageTaken', 'Damage taken'], ['bossDamage', 'Objective damage'],
     ['playerHealing', 'Healing'], ['damageMitigated', 'Mitigated'], ['creepKills', 'Lane creeps'], ['neutralKills', 'Neutrals'], ['denies', 'Denies'], ['kills', 'Kills'], ['deaths', 'Deaths'], ['assists', 'Assists']];
 
@@ -173,7 +193,8 @@ const words = n => n.replace(/([a-z])([A-Z])/g, '$1 $2');
 
 const ranking = (m, focus, metric, title) => {
     const value = x => m.series[x][metric].at(-1) || 0;
-    return panel(`${title}: all 12`, bars([...m.heroes].sort((a, b) => value(b) - value(a)).map(x => ({
+    const list = heroesShown(m);
+    return panel(`${title}: ${list.length === 12 ? 'all 12' : list.length === 1 ? list[0] : list.length + ' heroes'}`, bars([...list].sort((a, b) => value(b) - value(a)).map(x => ({
         label: hero(m, x), parts: [[value(x), color(m, x)]], text: num(value(x)),
     }))));
 };
@@ -183,17 +204,9 @@ const byHero = (m, title, names, empty) => {
     const rows = Object.entries(count).sort((a, b) => b[1] - a[1]);
     return panel(title, rows.length ? bars(rows.map(([x, v]) => ({ label: hero(m, x), parts: [[v, color(m, x)]], text: v }))) : h('p', { class: 'dim' }, empty));
 };
-const bySource = (m, title, entries) => {
-    const sorted = Object.entries(entries).sort((a, b) => b[1] - a[1]).slice(0, 15);
-    const whole = Object.values(entries).reduce((a, b) => a + b, 0) || 1;
-    return panel(title, sorted.length ? bars(sorted.map(([name, v]) => ({ label: named(name, icon(name)), parts: [[v, 'var(--spirit)']], text: `${short(v)}  ${pct(v / whole)}` })))
-        : h('p', { class: 'dim' }, 'Nothing recorded.'));
-};
-const sourcesOf = (m, who, type, target) => m.damageSources[who].filter(x => x.type === type && !x.rollup).reduce((a, x) => {
-    const v = target ? x.targets[target] || 0 : total(x.targets);
-    if (v) a[x.source] = (a[x.source] || 0) + v;
-    return a;
-}, {});
+/** the detail of these figures is in Ballistics, so it is not drawn twice */
+const elsewhere = (focus, type, what) => panel(null, h('p', {}, `${what} in Ballistics, next to the rest of the damage figures.`),
+    h('button', { type: 'button', class: 'go', onclick: () => { state.ui.damageType = type; state.view = 'damage'; location.hash = 'damage'; draw(); scrollTo(0, 0); } }, `Open ${focus}\u2019s Ballistics`));
 
 function breakdown(m, focus, metric, title) {
     switch (metric) {
@@ -202,7 +215,21 @@ function breakdown(m, focus, metric, title) {
         const colorOf = Object.fromEntries(names.map((n, i) => [n, PALETTE[i % PALETTE.length]]));
         const sum = x => m.gold[x].reduce((n, g) => n + g.souls, 0);
         // the game's own names, with the two that are not obvious spelled out
-        const SOURCE_NAME = { Players: 'Kills (players)', Breakable: 'Boxes (breakables)', LaneCreeps: 'Lane creeps', TeamBonus: 'Team bonus', Treasure: 'Treasure' };
+        const SOURCE_NAME = { Players: 'Kills (players)', Breakable: 'Boxes (breakables)', LaneCreeps: 'Lane creeps', TeamBonus: 'Team bonus', Treasure: 'Treasure', ItemTrophyCollector: 'Trophy Collector', ItemGooseEgg: 'Golden Goose Egg', ItemCultistSacrifice: 'Cultist Sacrifice' };
+        const MEANS = {
+            Players: 'Souls for killing enemy heroes.',
+            Assists: 'Souls for helping with a kill someone else landed.',
+            LaneCreeps: 'Troopers killed on the three lanes.',
+            Neutrals: 'The jungle camps between the lanes. Not the Mid Boss.',
+            Bosses: 'The enemy\u2019s buildings: Guardians, Walkers, Base Guardians and the Patron. In our matches this follows the number of buildings a team destroyed, not the Mid Boss.',
+            Treasure: 'Mostly the Soul Urn: souls for delivering it. The game files these under "treasure" and does not list which objects, but they rise with the number of urn carriers.',
+            Denies: 'Souls for your denies, the number in the Denies column.',
+            TeamBonus: 'A bonus every hero on a team gets together.',
+            Breakable: 'Boxes and other breakable things around the map.',
+            ItemTrophyCollector: 'Souls your Trophy Collector item gave you.',
+            ItemGooseEgg: 'Souls from the Golden Goose Egg item.',
+            ItemCultistSacrifice: 'Souls from the Cultist Sacrifice item.',
+        };
         const mine = [...m.gold[focus]].sort((a, b) => b.souls - a.souls), mineTotal = sum(focus) || 1;
         return [
             panel(`Where ${focus}\u2019s ${num(sum(focus))} earned souls came from`,
@@ -210,36 +237,17 @@ function breakdown(m, focus, metric, title) {
                 h('p', {}, `Net worth at the end was ${num(m.summary[focus].netWorth)}: and dying cost ${num(m.summary[focus].goldDeathLoss || 0)} along the way. The game’s split does not add up to the last soul.`),
                 h('p', {}, `Of these, ${num(m.events.filter(e => e.type === 'bag' && e.to === focus).reduce((n, e) => n + e.souls, 0))} were picked up from dropped soul bags.`),
                 h('p', { class: 'dim' }, 'The game\u2019s own split of every soul earned. Treasure is what the game files under treasure; it does not say which objects that covers.')),
-            panel('Where souls came from, everyone', bars([...m.heroes].sort((a, b) => sum(b) - sum(a)).map(x => ({
+            panel('What each soul source is', h('dl', { class: 'means' }, names.flatMap(n => [h('dt', {}, h('i', { style: `background:${colorOf[n]}` }), SOURCE_NAME[n] || words(n)), h('dd', {}, MEANS[n] || 'The game does not say what this one covers.')]))),
+            panel(heroesShown(m).length === 12 ? 'Where souls came from, everyone' : 'Where souls came from, the heroes shown', bars([...heroesShown(m)].sort((a, b) => sum(b) - sum(a)).map(x => ({
                 label: hero(m, x), parts: m.gold[x].map(g => [g.souls, colorOf[g.source]]), text: short(sum(x)),
                 title: [x, ...[...m.gold[x]].sort((a, b) => b.souls - a.souls).map(g => `${SOURCE_NAME[g.source] || words(g.source)}: ${num(g.souls)}`)].join('\n'),
             }))), legend(names.map(n => [SOURCE_NAME[n] || words(n), colorOf[n]]))),
         ];
     }
-    case 'playerDamage': return bySource(m, `${focus}: damage by source`, sourcesOf(m, focus, 'Damage'));
-    case 'playerDamageTaken': {
-        const taken = {};
-        for (const x of m.heroes) {
-            for (const [name, v] of Object.entries(sourcesOf(m, x, 'Damage', focus))) taken[`${x}: ${name}`] = v;
-        }
-        const rows = Object.entries(taken).sort((a, b) => b[1] - a[1]);
-        const byPlayers = panel(`What enemy heroes hurt ${focus} with`, bars(rows.map(([key, v]) => {
-            const [who, name] = key.split(': ');
-            return { label: h('span', { class: 'lbl' }, face(m, who), icon(name), name), parts: [[v, color(m, who)]], text: short(v) };
-        })));
-        // troopers, camps, towers and the bosses: added up hit by hit, so close rather than exact
-        const rest = Object.entries(m.units?.[focus]?.taken || {}).filter(([unit, v]) => unit !== 'players' && v > 0).sort((a, b) => b[1] - a[1]);
-        const total = rest.reduce((n, [, v]) => n + v, 0);
-        return [
-            panel(`From everything else: ≈${short(total)}`, rest.length
-                ? bars(rest.map(([unit, v]) => ({ label: unit, parts: [[v, 'var(--dim)']], text: `≈${num(v)}` })))
-                : h('p', { class: 'dim' }, m.units ? 'Nothing but heroes touched them.' : 'This older match only records damage from heroes.')),
-            h('div', { style: 'height:16px' }),
-            byPlayers,
-        ];
-    }
-    case 'playerHealing': return bySource(m, `${focus}: healing by source`, sourcesOf(m, focus, 'Healing'));
-    case 'damageMitigated': return bySource(m, `${focus}: how damage was blocked`, mitigation(m, focus).list);
+    case 'playerDamage': return elsewhere(focus, 'Damage', 'Damage by source, trading with each enemy and gun, spirit and melee are');
+    case 'playerDamageTaken': return elsewhere(focus, 'Taken', 'What hurt them, by enemy ability and by troopers, camps and bosses, is');
+    case 'playerHealing': return elsewhere(focus, 'Healing', 'Healing by source is');
+    case 'damageMitigated': return elsewhere(focus, 'Mitigated', 'How damage was blocked is');
     case 'kills': return byHero(m, `Who ${focus} killed`, m.deaths.filter(d => d.killer === focus).map(d => d.victim), 'No kills.');
     case 'deaths': return byHero(m, `Who killed ${focus}`, m.deaths.filter(d => d.victim === focus).map(d => d.killer), 'No deaths.');
     case 'assists': return byHero(m, `Whose deaths ${focus} assisted`, m.deaths.filter(d => d.assists.includes(focus)).map(d => d.victim), 'No assists.');
@@ -258,16 +266,17 @@ function secondBySecond(m, focus, metric, title, perMinute, snapshots) {
     if (!key) return h('div', {}, snapshots, h('p', { class: 'dim' }, `${title} is only recorded every 3 minutes. Net worth, hero damage, objective damage, healing, denies, kills, deaths and assists are drawn second by second.`));
     loadSlice(m, 'series').then(series => {
         if (!series || !box.isConnected) return;
-        const lines = series.heroes.filter(x => m.teams[x]).map(x => {
+        const only = heroesShown(m), several = only.length < 12;
+        const lines = series.heroes.filter(x => m.teams[x] && only.includes(x)).map(x => {
             const values = series.stats[x][key], step = values.length > 2400 ? 2 : 1;
             const points = [], { toGame } = clocks(m);
             let at = 0;
             // the change over the minute before: below zero when more souls were lost by dying than came in
             for (let t = 0; t < values.length; t += step) points.push([at = Math.max(at, toGame(t)), perMinute ? (values[t] - values[Math.max(0, t - 60)]) / Math.max(1, Math.min(t, 60) / 60) : values[t]]);
-            return { label: x, color: color(m, x), points, opacity: x === focus ? 1 : .28, width: x === focus ? 3 : 1.2 };
+            return { label: x, color: color(m, x), points, opacity: several || x === focus ? 1 : .28, width: x === focus ? 3 : several ? 2.4 : 1.2 };
         }).sort((a, b) => a.opacity - b.opacity);
         const earned = key === 'netWorth';
-        box.replaceChildren(panel(`${earned && perMinute ? 'Net worth change' : title}${perMinute ? ' per minute' : ''}: ${focus} against the lobby, second by second`, lineChart(lines, { height: 300, zero: true }),
+        box.replaceChildren(panel(`${earned && perMinute ? 'Net worth change' : title}${perMinute ? ' per minute' : ''}: ${shownName(m, focus)}, second by second`, lineChart(lines, { height: 300, zero: true }),
             h('p', { class: 'dim' }, perMinute ? 'Each point is the change over the minute before it.' : 'One point for every second of the match, from the replay itself.'),
             earned ? h('p', { class: 'dim' }, `${perMinute ? 'Below zero means more souls were lost than earned in that minute' : 'A dip is a death'}: dying costs souls. ${focus} lost ${num(m.summary[focus].goldDeathLoss || 0)} that way.`) : ''));
     });
@@ -278,17 +287,19 @@ export function graphs(m, focus) {
     const metric = choice('metric', 'netWorth');
     const perMinute = choice('rate', 'total') === 'minute';
     const title = METRICS.find(x => x[0] === metric)[1];
-    const lines = m.heroes.map(x => {
+    const only = heroesShown(m), several = only.length < 12;
+    const lines = only.map(x => {
         const values = [0, ...m.series[x][metric]], times = [0, ...m.times];
         const points = perMinute
             ? times.slice(1).map((t, i) => [t, (values[i + 1] - values[i]) / Math.max(1, (t - times[i]) / 60)])
             : times.map((t, i) => [t, values[i]]);
-        return { label: x, color: color(m, x), points, opacity: x === focus ? 1 : .28, width: x === focus ? 3.5 : 1.4 };
+        return { label: x, color: color(m, x), points, opacity: several || x === focus ? 1 : .28, width: x === focus ? 3.5 : several ? 2.4 : 1.4 };
     }).sort((a, b) => a.opacity - b.opacity);
     return [
         toggle('metric', METRICS, 'netWorth'),
         toggle('rate', [['total', 'Running total'], ['minute', 'Per minute']], 'total'),
-        secondBySecond(m, focus, metric, title, perMinute, panel(`${title}: ${focus} against the lobby`, lineChart(lines, { height: 300, zero: true }))),
+        heroFilter(m, focus),
+        secondBySecond(m, focus, metric, title, perMinute, panel(`${title}: ${shownName(m, focus)}`, lineChart(lines, { height: 300, zero: true }))),
         h('div', { style: 'height:16px' }),
         breakdown(m, focus, metric, title),
     ];

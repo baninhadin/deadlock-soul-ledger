@@ -78,11 +78,15 @@ export const readRich = id => JSON.parse(brotliDecompressSync(readRichCompressed
 
 // small per-tab views built from the full extract (see slices.mjs): series, damage, combat
 export const SLICES = ['series', 'damage', 'combat', 'lite', 'bins'];
+/** cut later than the others: a match without one still works, so it is not needed for the rest to be served */
+export const OPTIONAL_SLICES = ['status'];
 const slicePath = (id, name) => join(RICH, `${id}.${name}.json.br`);
 export const hasSlices = id => SLICES.every(name => existsSync(slicePath(id, name)));
+export const hasSlice = (id, name) => existsSync(slicePath(id, name));
 export const readSliceCompressed = (id, name) => readFileSync(slicePath(id, name));
 export function saveSlices(id, slices) {
-    for (const name of SLICES) {
+    for (const name of [...SLICES, ...OPTIONAL_SLICES]) {
+        if (slices[name] === undefined) continue;
         const text = JSON.stringify(slices[name]);
         const target = slicePath(id, name);
         writeFileSync(`${target}.tmp`, brotliCompressSync(Buffer.from(text), { params: { [constants.BROTLI_PARAM_QUALITY]: 9, [constants.BROTLI_PARAM_SIZE_HINT]: text.length } }));
@@ -158,7 +162,7 @@ export function saveMatch(id, text, note = '', richText = '') {
         const richTarget = richPath(id);
         writeFileSync(`${richTarget}.tmp`, packedRich);
         renameSync(`${richTarget}.tmp`, richTarget);
-        for (const name of SLICES) rmSync(slicePath(id, name), { force: true });      // cut from the old extract: rebuilt from this one
+        for (const name of [...SLICES, ...OPTIONAL_SLICES]) rmSync(slicePath(id, name), { force: true });      // cut from the old extract: rebuilt from this one
         rich = RICH_VERSION;
     }
     run(`INSERT INTO matches (id, started, status, who, size, current, read_at, note, rich, card) VALUES (?, ?, 'read', ?, ?, ?, ?, ?, ?, ?)

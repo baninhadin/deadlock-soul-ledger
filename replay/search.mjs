@@ -10,7 +10,11 @@ export function accountIdFrom(text) {
 }
 
 /** The custom name in a Steam profile link (steamcommunity.com/id/NAME). It has to be looked up at Steam to get the number. */
-export const vanityFrom = text => /steamcommunity\.com\/id\/([A-Za-z0-9_-]{2,64})/i.exec(String(text || ''))?.[1] || '';
+export const vanityFrom = text => {
+    const typed = String(text || '').trim();
+    // a link, or just the name part of one: letters, digits, _ and - (numbers alone are ids, not names)
+    return /steamcommunity\.com\/id\/([A-Za-z0-9_-]{2,64})/i.exec(typed)?.[1] || (/^[A-Za-z0-9_-]{2,64}$/.test(typed) && !/^\d+$/.test(typed) ? typed : '');
+};
 
 /** What the searches run over, built from the stored matches (each with its card) and the ones still waiting.
  *  Hidden accounts are left out of the players altogether. */
