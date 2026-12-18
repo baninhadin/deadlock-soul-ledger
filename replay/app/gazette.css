@@ -601,7 +601,28 @@ a.card .chip { justify-self: start; font: 700 11px var(--head); letter-spacing: 
 .spinner { flex: none; width: 20px; height: 20px; border: 3px solid var(--hair); border-top-color: var(--rule); border-radius: 50%; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
-#toast { position: fixed; left: 50%; bottom: 22px; z-index: 90; transform: translate(-50%, 20px); max-width: min(560px, 92vw); padding: 10px 16px; background: var(--rule); color: var(--paper-lit); font: 700 14px/1.4 var(--text-face); text-align: center; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
-#toast.on { opacity: 1; transform: translate(-50%, 0); }
 .chip.st-queued { border-style: dotted; }
 .collecting.still { justify-content: center; margin-bottom: 16px; font-size: 15px; }
+
+/* ---- messages: a title and a sentence, never a bare "failed" ---- */
+.note-box { position: relative; display: grid; gap: 2px; padding: 2px 0 2px 34px; text-align: left; }
+.note-box strong { font: 900 15px/1.25 var(--serif); color: var(--text); }
+.note-box span { font-size: 13px; line-height: 1.4; color: var(--dim); white-space: normal; }
+.note-box::before { position: absolute; left: 0; top: 1px; display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--rule); border-radius: 50%; font: 900 14px var(--serif); color: var(--text); content: 'i'; }
+.note-box.tone-warn::before { content: '!'; border-color: #a06a00; color: #a06a00; }
+.note-box.tone-wait::before { content: ''; border-color: var(--hair); border-top-color: var(--rule); animation: spin 1s linear infinite; }
+[data-theme="night"] .note-box.tone-warn::before { border-color: #e0a640; color: #e0a640; }
+.finder li.finder-note { padding: 12px 14px; }
+#toast { position: fixed; left: 50%; bottom: 22px; z-index: 90; display: none; align-items: flex-start; gap: 12px; width: max-content; max-width: min(520px, 92vw); transform: translateX(-50%); padding: 12px 14px 12px 16px; background: var(--paper-lit); color: var(--text); border: 2px solid var(--rule); border-left-width: 8px; box-shadow: 0 8px 24px #0005; }
+#toast.on { display: flex; }
+#toast.ok { border-left-color: var(--good); }
+#toast.problem { border-left-color: var(--bad); }
+.toast-text { display: grid; gap: 3px; }
+.toast-text strong { font: 900 16px/1.2 var(--serif); }
+.toast-text span { font: 400 14px/1.4 var(--text-face); }
+#toast button { flex: none; border: 0; background: transparent; padding: 0 2px; font: 400 22px/1 var(--text-face); color: var(--dim); cursor: pointer; }
+/* the header box opens up when you click into it, so a pasted link can be read */
+.dateline input#find { transition: width .15s; }
+.dateline input#find:focus { width: min(62ch, 64vw); }
+@media (max-width: 700px) { .dateline input#find:focus { width: 100%; } .dateline label.find { flex: 1 1 100%; } .dateline .finder { flex: 1; } }
+@media (max-width: 700px) { .dateline label.find { flex-direction: row; flex-wrap: nowrap; align-items: baseline; } .dateline label.find .finder { flex: 1 1 auto; min-width: 0; } .dateline input#find, .dateline input#find:focus { width: 100%; box-sizing: border-box; } }

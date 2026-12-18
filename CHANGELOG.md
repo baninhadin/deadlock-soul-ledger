@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.1] - 2026-12-18
+- Custom Steam profile links (steamcommunity.com/id/name) work in the search and when adding a player. The name is looked up on the public profile page, so no key is needed
+- Messages say what happened and what to do, with a title and a sentence, and a calmer look: a small marker for tips and warnings, a spinner while Steam is asked
+- Problems when adding a player stay on screen longer, can be dismissed, and explain the reason
+- The header search box opens up when you click into it, so a pasted link can be read (the full row on a phone)
+
 ## [0.4.0] - 2026-12-18
 Any player can be added.
 

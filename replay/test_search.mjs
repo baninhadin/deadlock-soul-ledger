@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { accountIdFrom, buildIndex, suggest } from './search.mjs';
+import { accountIdFrom, buildIndex, suggest, vanityFrom } from './search.mjs';
 
 const card = (win, p) => ({ dur: 1800, win, k: [10, 12], h: [['A', 'B'], ['C', 'D']], p });
 const read = [
@@ -33,4 +33,9 @@ assert.equal(accountIdFrom('Alpha'), '');
 assert.deepEqual(suggest(index, '333333333'), [], 'a hidden player cannot be found');
 assert.equal(index.players.has('333333333'), false);
 assert.deepEqual(Object.keys(suggest(index, '111111111')[0]).sort(), ['games', 'id', 'last', 'name', 'top', 'type', 'wins']);
+assert.equal(vanityFrom('https://steamcommunity.com/id/Some_Name-1/'), 'Some_Name-1');
+assert.equal(vanityFrom('steamcommunity.com/id/ab?x=1'), 'ab');
+assert.equal(vanityFrom('https://steamcommunity.com/profiles/76561198071467169'), '', 'a numbered link is not a custom name');
+assert.equal(vanityFrom('Some_Name'), '', 'only a link counts');
+assert.equal(vanityFrom('https://steamcommunity.com/id/x'), '', 'one letter is not a name');
 console.log('search works');

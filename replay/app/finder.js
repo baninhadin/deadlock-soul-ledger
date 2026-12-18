@@ -6,7 +6,11 @@ import { STATUS, ago, dateOf, minutes, result, sidesOf, statusOf } from './forma
 
 const steamLink = text => /steamcommunity\.com\//i.test(text);
 
+/** a small message with a title and a sentence: tone is info, warn or wait */
+export const notice = (tone, title, text) => h('span', { class: `note-box tone-${tone}` }, h('strong', {}, title), h('span', {}, text));
+
 function describe(item) {
+    if (item.type === 'hint') return notice(item.tone, item.title, item.text);
     if (item.type === 'unknown') {
         return h('span', { class: 'f-row' }, h('span', { class: 'f-face f-plus' }, '+'),
             h('span', { class: 'f-text' }, h('strong', {}, `Steam id ${item.id}`, h('em', {}, ' not on the site yet')),
@@ -50,17 +54,18 @@ export function finder(input, list, { search, onPick }) {
         if (index >= 0) input.setAttribute('aria-activedescendant', list.children[index].id); else input.removeAttribute('aria-activedescendant');
     };
     const pick = item => { close(); input.value = ''; onPick(item); };
-    const note = text => {
-        if (steamLink(text) && /\/id\//i.test(text)) return 'A profile name link cannot be read. Open the profile and use the link with a long number, steamcommunity.com/profiles/...';
-        if (/^\d{1,3}$/.test(text)) return 'Keep typing: a match id has nine digits';
-        if (/^\d+$/.test(text) || steamLink(text)) return 'Nothing stored for that yet';
-        return 'Paste a match id, a Steam id or a Steam profile link. Names are not searched';
+    /** what to say when there is nothing to show: what happened and what to do about it, never just "failed" */
+    const nothing = text => {
+        if (/^\d{1,3}$/.test(text)) return ['info', 'Keep typing', 'A match id has nine digits. Paste more of it, or a Steam id.'];
+        if (/^\d{4,}$/.test(text)) return ['info', 'No match like that here yet', 'No stored match starts with those digits. If it is a Steam id, paste the whole number.'];
+        if (steamLink(text)) return ['info', 'Nothing for that link', 'Paste a profile link like steamcommunity.com/profiles/765\u2026 or steamcommunity.com/id/yourname.'];
+        return ['info', 'That looks like a name', 'Names are not searched. Paste a match id, a Steam id, or a link to a Steam profile (custom links like steamcommunity.com/id/yourname work too).'];
     };
     const paint = text => {
         const id = n => `${list.id}-${n}`;
         list.replaceChildren(...(items.length
             ? items.map((item, i) => h('li', { id: id(i), role: 'option', 'aria-selected': 'false', onmousedown: event => { event.preventDefault(); pick(item); } }, describe(item)))
-            : [h('li', { class: 'finder-note', role: 'presentation' }, note(text))]));
+            : [h('li', { class: 'finder-note', role: 'presentation' }, notice(...nothing(text)))]));
         list.hidden = false;
         input.setAttribute('aria-expanded', 'true');
     };
@@ -71,9 +76,14 @@ export function finder(input, list, { search, onPick }) {
         timer = setTimeout(async () => {
             const mine = ++ticket;
             let found;
-            try { found = await search(text); } catch { return; }
+            // a custom profile link is looked up at Steam, which can take a second: say so
+            const looking = setTimeout(() => { if (mine === ticket) { items = []; list.replaceChildren(h('li', { class: 'finder-note', role: 'presentation' }, notice('wait', 'Looking\u2026', 'Checking that with Steam.'))); list.hidden = false; input.setAttribute('aria-expanded', 'true'); } }, 350);
+            try { found = await search(text); }
+            catch { clearTimeout(looking); if (mine === ticket) { items = []; list.replaceChildren(h('li', { class: 'finder-note', role: 'presentation' }, notice('warn', 'Search is not answering', 'Check your connection and keep typing to try again.'))); list.hidden = false; } return; }
+            clearTimeout(looking);
             if (mine !== ticket) return;                   // a newer search is already on its way
-            items = found;
+            items = found.filter(item => item.type !== 'hint');
+            if (!items.length && found.length) { list.replaceChildren(...found.map(hint => h('li', { class: 'finder-note', role: 'presentation' }, describe(hint)))); list.hidden = false; input.setAttribute('aria-expanded', 'true'); return; }
             paint(text);
             if (items.length === 1) mark(0);
         }, 150);

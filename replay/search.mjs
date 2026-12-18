@@ -9,6 +9,9 @@ export function accountIdFrom(text) {
     return /^\d{5,10}$/.test(text) ? text : '';
 }
 
+/** The custom name in a Steam profile link (steamcommunity.com/id/NAME). It has to be looked up at Steam to get the number. */
+export const vanityFrom = text => /steamcommunity\.com\/id\/([A-Za-z0-9_-]{2,64})/i.exec(String(text || ''))?.[1] || '';
+
 /** What the searches run over, built from the stored matches (each with its card) and the ones still waiting.
  *  Hidden accounts are left out of the players altogether. */
 export function buildIndex(read, waiting = [], hidden = new Set()) {

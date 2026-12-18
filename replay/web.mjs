@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { brotliCompress, brotliDecompress, constants, gzip, brotliDecompressSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { accountIdFrom, buildIndex, matchOut, playerOut, suggest } from './search.mjs';
+import { accountIdFrom, buildIndex, matchOut, playerOut, suggest, vanityFrom } from './search.mjs';
 import { mayTrack } from './track.mjs';
 import { OUT, addPlayer, getMeta, setMeta, hasSlices, listPlayers, touchPlayer, pendingMatches, readBlobCompressed, readMatch, readMatches, readSliceCompressed } from './store.mjs';
 import { buildFriends, digestMatch } from './friends.mjs';
@@ -91,6 +91,27 @@ const REASON = { queued: 'waiting to be downloaded', no_key: 'waiting for a key'
 const reasonFor = m => m.status === 'gone' ? 'replay deleted by Valve'
     : m.started && Date.now() - m.started > KEY_WINDOW_MS ? 'expired: past 21 days, no key saved'
     : REASON[m.status] || m.status;
+/** A Steam profile link with a custom name -> the account id, read from the public profile page (no key needed, private profiles included). */
+const vanities = new Map(), vanityMinute = { at: 0, n: 0 };
+async function resolveVanity(name) {
+    const key = name.toLowerCase(), hit = vanities.get(key);
+    if (hit && Date.now() - hit.at < (hit.id ? 7 * 86400e3 : 10 * 60e3)) return hit.id ? { id: hit.id } : { missing: true };
+    // Steam is asked at most 40 times a minute for everyone together
+    if (Date.now() - vanityMinute.at > 60e3) Object.assign(vanityMinute, { at: Date.now(), n: 0 });
+    if (++vanityMinute.n > 40) return { error: true };
+    try {
+        const reply = await fetch(`https://steamcommunity.com/id/${encodeURIComponent(name)}/?xml=1`, { headers: { 'User-Agent': 'soul-ledger/1.0' }, signal: AbortSignal.timeout(8000) });
+        if (!reply.ok) return { error: true };
+        const xml = await reply.text(), id64 = /<steamID64>(\d{17})<\/steamID64>/.exec(xml)?.[1];
+        if (!id64) { if (/<error>/.test(xml)) { vanities.set(key, { id: '', at: Date.now() }); return { missing: true }; } return { error: true }; }
+        const id = accountIdFrom(id64);
+        vanities.set(key, { id, at: Date.now() });
+        return { id };
+    } catch { return { error: true }; }
+}
+const vanityHint = (name, result) => result.missing
+    ? { type: 'hint', tone: 'warn', title: `No Steam profile called "${name}"`, text: 'Check the spelling of the link. You can also open the profile on Steam and paste the link that has the long number in it.' }
+    : { type: 'hint', tone: 'warn', title: 'Could not read that link right now', text: 'Steam did not answer. Try again in a moment, or paste the profile link that has the long number in it.' };
 const trackTimes = new Map();       // address -> when it added players
 const readBody = request => new Promise((resolve, reject) => {
     const parts = []; let size = 0;
@@ -261,8 +282,12 @@ export function createWebHandler({ admin, health, fetcher }) {
             if (!/^application\/json/i.test(String(request.headers['content-type'] || ''))) return reply(415, { error: 'Send JSON.' });
             if (request.headers.origin && request.headers.origin !== SITE && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(request.headers.origin)) return reply(403, { error: 'Not from this site.' });
             let id = '';
-            try { id = accountIdFrom(String(JSON.parse(await readBody(request)).id || '').trim()); } catch { /* answered below */ }
-            if (!id) return reply(422, { error: 'That is not a Steam id. Use the number from steamcommunity.com/profiles/..., or an account id.' });
+            try {
+                const given = String(JSON.parse(await readBody(request)).id || '').trim(), custom = vanityFrom(given);
+                if (custom) { const resolved = await resolveVanity(custom); if (!resolved.id) return reply(422, { error: vanityHint(custom, resolved).title + '. ' + vanityHint(custom, resolved).text }); id = resolved.id; }
+                else id = accountIdFrom(given);
+            } catch { /* answered below */ }
+            if (!id) return reply(422, { error: 'That is not a Steam id. Paste a Steam profile link, or the number from it.' });
             if (hiddenAccounts().has(id)) return reply(422, { error: 'Nothing can be added for that id.' });
             if (listPlayers().some(p => String(p.account_id) === id)) return reply(200, { ok: true, id, already: true });
             const address = request.headers['cf-connecting-ip'] || request.socket.remoteAddress;
@@ -331,7 +356,10 @@ export function createWebHandler({ admin, health, fetcher }) {
         const json = (body, control = CACHE_CONTROL.none) => done(200, { type: TYPES.json, body: Buffer.from(JSON.stringify(body)) }, control);
         // what was typed in the search box: a match id, or a Steam id. Names are not searched.
         if (url === '/api/search') {
-            const typed = target.searchParams.get('q'), found = suggest(lists().index, typed), account = accountIdFrom(String(typed || '').trim());
+            let typed = String(target.searchParams.get('q') || '').trim();
+            const custom = vanityFrom(typed);
+            if (custom) { const resolved = await resolveVanity(custom); if (!resolved.id) return json([vanityHint(custom, resolved)]); typed = resolved.id; }
+            const found = suggest(lists().index, typed), account = accountIdFrom(typed);
             if (account && !found.some(r => r.type === 'player') && !hiddenAccounts().has(account)) {
                 const tracked = listPlayers().some(p => String(p.account_id) === account);
                 found.push(tracked ? { type: 'player', id: account, name: '', games: 0, wins: 0, last: 0, top: [], tracking: true } : { type: 'unknown', id: account });

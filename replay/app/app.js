@@ -203,26 +203,27 @@ function go(params = {}) {
     scrollTo(0, 0);
     route();
 }
-/** a short message that goes by itself, for the things a page does not have room to explain */
-function toast(text) {
+/** a message that goes by itself: tone is ok, info or problem; a problem stays longer and says what to do */
+function toast(text, tone = 'info', title = '') {
     let box = $('toast');
-    if (!box) { box = h('div', { id: 'toast', role: 'status', 'aria-live': 'polite' }); document.body.append(box); }
-    box.textContent = text;
-    box.classList.add('on');
+    if (!box) { box = h('div', { id: 'toast' }); document.body.append(box); }
+    box.className = `on ${tone}`;
+    box.setAttribute('role', tone === 'problem' ? 'alert' : 'status');
+    box.replaceChildren(h('span', { class: 'toast-text' }, title && h('strong', {}, title), h('span', {}, text)), h('button', { type: 'button', 'aria-label': 'Dismiss', onclick: () => box.classList.remove('on') }, '\u00d7'));
     clearTimeout(toast.timer);
-    toast.timer = setTimeout(() => box.classList.remove('on'), 7000);
+    toast.timer = setTimeout(() => box.classList.remove('on'), tone === 'problem' ? 14000 : 6000);
 }
 
 /** ask the site to collect a player it does not have yet, then open their file */
 async function addPlayer(id) {
-    toast('Looking that player up\u2026');
+    toast('Checking that this player has recent matches.', 'info', 'Looking that player up');
     try {
         const response = await fetch('/api/track', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
         const answer = await response.json().catch(() => ({}));
-        if (!response.ok) { toast(answer.error || 'That did not work. Try again in a minute.'); return; }
-        toast(answer.already ? 'That player is already here.' : 'Added. Their matches are being collected.');
+        if (!response.ok) { toast(answer.error || 'Something went wrong on our side. Try again in a minute.', 'problem', 'This player was not added'); return; }
+        toast(answer.already ? 'Their file is already here, so there is nothing to add.' : 'Their recent matches are being collected. This page fills in by itself.', 'ok', answer.already ? 'Already on the site' : 'Player added');
         go({ player: id });
-    } catch { toast('That did not work. Check your connection and try again.'); }
+    } catch { toast('We could not reach the site. Check your connection and try again.', 'problem', 'This player was not added'); }
 }
 const pick = item => item.type === 'unknown' ? addPlayer(item.id) : go(item.type === 'player' ? { player: item.id } : { match: item.id });
 const desk = { go, search, pick };
