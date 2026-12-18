@@ -9,7 +9,9 @@ Deadlock match analysis built from the replay itself: who gave souls to whom, ev
 
 Not affiliated with or endorsed by Valve. Deadlock and its art belong to Valve. This repo contains none of it, the screenshots below show it only as the game's own portraits and icons inside the viewer.
 
-![The front page: headline, MVP, highlights and the MVP count](docs/screenshots/front-page.webp)
+![The front desk: search by match id or Steam id, with results that show the match](docs/screenshots/landing.webp)
+
+![A match's front page: headline, MVP, highlights and the MVP count](docs/screenshots/front-page.webp)
 
 ## What it shows
 - **Follow the souls:** a map you can scrub, with every hero's items, abilities and net worth at that second
@@ -33,9 +35,9 @@ Not affiliated with or endorsed by Valve. Deadlock and its art belong to Valve. 
   </tr>
 </table>
 
-It also works on a phone:
+A player's file, and the same on a phone:
 
-<img src="docs/screenshots/phone-ballistics.webp" alt="Ballistics on a phone" width="260">
+<img src="docs/screenshots/player-file.webp" alt="A player's file" width="520"> <img src="docs/screenshots/phone-landing.webp" alt="The front desk on a phone" width="220"> <img src="docs/screenshots/phone-ballistics.webp" alt="Ballistics on a phone" width="220">
 
 Screenshots use a real match with every player name replaced.
 
