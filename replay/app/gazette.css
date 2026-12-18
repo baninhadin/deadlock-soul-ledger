@@ -53,7 +53,17 @@ button[aria-pressed="true"] { background: var(--rule); color: var(--paper-lit); 
 .dateline select option { color: #17120c; background: #f7eed7; }
 .dateline label { min-width: 0; max-width: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
 .dateline label select { min-width: 0; width: min(330px, 86vw); }
-.dateline label select#who { width: auto; max-width: 60vw; }
+.finder { position: relative; display: inline-block; }
+.dateline input#who { width: 19ch; max-width: 60vw; background: transparent; border: 0; border-bottom: 1.5px solid var(--rule); font: 700 14px var(--text-face); color: inherit; padding: 1px 2px; border-radius: 0; }
+.dateline input#who::placeholder { color: var(--dim); font-weight: 400; opacity: 1; }
+#finder-list { position: absolute; z-index: 60; left: 0; top: 100%; width: max-content; min-width: 100%; max-width: 86vw; margin: 2px 0 0; padding: 2px 0; list-style: none; background: var(--paper-lit); border: 1.5px solid var(--rule); box-shadow: 0 6px 16px #0003; }
+#finder-list li { padding: 6px 12px; cursor: pointer; font: 700 14px var(--text-face); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#finder-list li[aria-selected="true"], #finder-list li[role="option"]:hover { background: var(--rule); color: var(--paper-lit); }
+#finder-list li.finder-note { cursor: default; font-weight: 400; color: var(--dim); }
+#foot { margin: 36px var(--pad) 22px; padding-top: 10px; border-top: 3px double var(--rule); font: 12px/1.6 var(--text-face); color: var(--dim); text-align: center; }
+#foot p { margin: 2px 0; }
+#foot a { color: inherit; text-decoration-color: var(--hair); text-underline-offset: 3px; }
+#foot a:hover, #foot a:focus-visible { text-decoration-color: currentColor; }
 @media (max-width: 1350px) { .dateline .optional { display: none; } }
 #theme { font-size: 12px; font-style: normal; }
 #score { display: flex; justify-content: center; align-items: baseline; flex-wrap: wrap; gap: 6px 18px; padding: 5px 0 1px; font: 700 15px var(--head); text-transform: uppercase; letter-spacing: .08em; }

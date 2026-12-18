@@ -20,7 +20,7 @@ export function friendsPage() {
 
 function content(data) {
     if (!data.people.length) return [panel(null, h('p', { class: 'dim' }, 'No matches with friends on file yet.'))];
-    const picked = data.people.find(p => p.account === state.ui.friend) || data.people.find(p => p.account === $('who')?.value) || data.people[0];
+    const picked = data.people.find(p => p.account === state.ui.friend) || data.people.find(p => p.account === state.who) || data.people[0];
     return [
         lead(data),
         panel('The roster', roster(data, picked)),

@@ -82,6 +82,11 @@ Open `/admin` on the same PC, choose a password the first time, and add players 
 
 Check everything with `node replay/check.mjs`.
 
+## Privacy
+Visitors never receive a list of players: the Player box only answers a search (a name from its first letters, an account id, or a Steam profile link), the friends page is only served to the PC running the site, and the text search engines see names nobody.
+
+To leave someone out of the site: `node replay/hide.mjs <account id or Steam profile link>` (add `--undo` to show them again, `--list` to see who is hidden). They disappear from the search, their name is masked inside every match, and matches are no longer listed for them. The site notices within about 15 seconds. The footer links to a "Remove my data" issue for anyone who asks.
+
 ## Parts
 - `replay/replay.mjs` reads one `.dem` into JSON (deademx parser)
 - `replay/ledger.mjs` is the app: `web.mjs` site, `admin.mjs` control room, `fetcher.mjs` replay collector, `store.mjs` SQLite, `slices.mjs` per-tab data

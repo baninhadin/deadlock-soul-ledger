@@ -27,7 +27,7 @@
   <div class="title"><h1>The Soul Ledger</h1></div>
   <div class="dateline">
     <span id="edition">Late edition</span>
-    <label>Player <select id="who"></select></label>
+    <label>Player <span class="finder"><input id="who" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="finder-list" autocomplete="off" spellcheck="false" maxlength="120" placeholder="Everyone: type a name or id"><ul id="finder-list" role="listbox" hidden></ul></span></label>
     <label>Match No. <select id="match"></select></label>
     <span class="optional">Price: one soul</span>
     <button type="button" id="theme">Night edition</button>
@@ -37,6 +37,10 @@
 </header>
 <nav id="nav" aria-label="Sections"><button type="button" aria-pressed="true">Front page</button><button type="button" aria-pressed="false">Your story</button><button type="button" aria-pressed="false">Follow the souls</button><button type="button" aria-pressed="false">Money trail</button><button type="button" aria-pressed="false">Obituaries</button><button type="button" aria-pressed="false">War report</button><button type="button" aria-pressed="false">Box score</button><button type="button" aria-pressed="false">Ballistics</button><button type="button" aria-pressed="false">Underworld</button><button type="button" aria-pressed="false">Finance</button><button type="button" aria-pressed="false">Streets</button><button type="button" aria-pressed="false">Shopping</button><button type="button" aria-pressed="false">Crime map</button></nav>
 <main id="view" tabindex="-1"><!--ssr--><noscript><p>The Soul Ledger needs JavaScript to draw its match reports.</p></noscript></main>
+<footer id="foot">
+  <p>The Soul Ledger is an unofficial fan tool, not affiliated with or endorsed by Valve. Deadlock and its art belong to Valve. Replay keys come from <a href="https://deadlock-api.com" rel="noopener">deadlock-api</a>.</p>
+  <p><a href="https://github.com/baninhadin/deadlock-soul-ledger" rel="noopener">Source on GitHub</a> &middot; <a href="https://github.com/baninhadin/deadlock-soul-ledger/issues/new?template=remove_my_data.yml" rel="noopener">Remove my data</a></p>
+</footer>
 <div id="tip" role="tooltip" hidden></div>
 <script type="module" src="/app/app.js"></script>
 </body>

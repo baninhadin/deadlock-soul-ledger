@@ -224,8 +224,8 @@ export function damage(m, focus) {
     // what holds for the whole tab, whatever the sub-tab: trading with each enemy and the gun/spirit/melee split
     const trading = h('div', { class: 'grid cols2' },
         panel('Trading with each enemy',
-            h('h3', {}, `${focus} dealt`), bars(pair.map(p => ({ label: hero(m, p.x), parts: [[p.out, color(m, p.x)]], text: short(p.out) })), top),
-            h('h3', { style: 'margin-top:14px' }, `Dealt to ${focus}`), bars(pair.map(p => ({ label: hero(m, p.x), parts: [[p.back, color(m, p.x)]], text: short(p.back) })), top)),
+            h('h3', {}, `${focus} dealt`), bars([...pair].sort((x, y) => y.out - x.out).map(p => ({ label: hero(m, p.x), parts: [[p.out, color(m, p.x)]], text: short(p.out) })), top),
+            h('h3', { style: 'margin-top:14px' }, `Dealt to ${focus}`), bars([...pair].sort((x, y) => y.back - x.back).map(p => ({ label: hero(m, p.x), parts: [[p.back, color(m, p.x)]], text: short(p.back) })), top)),
         panel('Gun, spirit and melee across the lobby', bars(lobby.map(x => ({
             label: hero(m, x), parts: KINDS.map(([key, , c]) => [m.split[x][key], c]), text: short(total(m.split[x])),
             title: KINDS.map(([key, label]) => `${label}: ${num(m.split[x][key])}`).join('\n'),

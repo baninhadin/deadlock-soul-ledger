@@ -40,7 +40,9 @@ for (const [name, width, height] of SIZES.filter(s => !only || only.split(',').i
         const room = stacked ? innerHeight - st.bottom : innerHeight - Math.max(0, nav.bottom);
         if (seen < .9) out.push(`map only ${Math.round(seen * 100)}% visible while reading stats`);
         if (room < innerHeight * .25) out.push(`only ${Math.round(room)}px left for stats beside/under the map`);
-        if (nav.bottom > 0 && st.top < nav.bottom - 3 && st.top >= -1) out.push(`tab bar covers the top of the map area by ${Math.round(nav.bottom - st.top)}px`);
+        // a story no taller than its map has nothing to scroll the map along with, so it slides under the tab bar like any other content
+        const slack = document.querySelector('#view .story').getBoundingClientRect().height - st.height;
+        if (slack > 40 && nav.bottom > 0 && st.top < nav.bottom - 3 && st.top >= -1) out.push(`tab bar covers the top of the map area by ${Math.round(nav.bottom - st.top)}px`);
       }
       return [...new Set(out)];
     });

@@ -40,6 +40,7 @@ run('match filter works (offline)', process.execPath, ['--disable-warning=Experi
 run('friends totals work (offline)', process.execPath, [join(REPLAY, 'test_friends.mjs')]);
 run('match slices work (offline)', process.execPath, [join(REPLAY, 'test_slices.mjs')]);
 run('discord message works (offline)', process.execPath, ['--disable-warning=ExperimentalWarning', join(REPLAY, 'test_discord.mjs')]);
+run('player search works (offline)', process.execPath, [join(REPLAY, 'test_search.mjs')]);
 run('production bundle builds', process.execPath, ['build.mjs'], REPLAY, { ...process.env, DIST_DIR: join(tmpdir(), 'soul-ledger-verify-dist') + sep });
 
 if (existsSync(join(ROOT, 'out', 'game', 'abilities.vdata')) && existsSync(join(REPLAY, 'app', 'img', 'gamedata.json'))) {

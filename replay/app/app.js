@@ -5,6 +5,7 @@ import { scoreboard, souls, damage } from './views-a.js';
 import { installCards } from './cards.js';
 import { usualPanel } from './usual.js';
 import { linkTimes } from './times.js';
+import { finder } from './finder.js';
 
 // [label, the view, or null and a loader that fetches its code the first time the tab is opened]
 const VIEWS = {
@@ -154,7 +155,7 @@ async function load(id) {
     const link = new URL(location.href);
     link.searchParams.set('match', id);
     history.replaceState(null, '', link);
-    const who = Number($('who').value);
+    const who = Number(state.who);
     const remembered = state.match.heroes.find(x => who && state.match.accounts?.[x] === who)
         || state.match.heroes.find(x => state.match.players[x] === store.get('player'));
     state.focus = remembered || state.match.heroes[0];
@@ -172,12 +173,14 @@ async function start() {
     setTheme(store.get('theme') || 'day');
     $('theme').onclick = () => setTheme(document.documentElement.dataset.theme === 'night' ? 'day' : 'night');
     // everything the first screen needs is requested at once
-    const [assets, map, matches, players] = await Promise.all([
+    const [assets, map, matches, session] = await Promise.all([
         getJson('/img/assets.json').catch(() => state.assets), getJson('/img/map.json').catch(() => null),
-        getJson('/api/matches'), getJson('/api/players')]);
+        getJson('/api/matches'), getJson('/api/session').catch(() => ({ local: false, owner: null }))]);
     state.assets = assets;
     state.deprecated = new Set(matches.filter(m => m.deprecated).map(m => m.id));   // matches whose replay is gone: they keep their old, smaller data
     state.assets.map = map;
+    // the friends page names everyone we follow: only the PC running the site sees it
+    if (!session.local) delete VIEWS.friends;
     state.view = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'front';
     chrome();
     // the pinned maps sit below the tab bar, which wraps to one, two or three rows depending on the window
@@ -185,12 +188,15 @@ async function start() {
     new ResizeObserver(tabBarHeight).observe($('nav'));
     addEventListener('resize', tabBarHeight);
     const when = ms => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-    $('who').add(new Option('Everyone', ''));
-    for (const p of players) $('who').add(new Option(p.name, p.account_id));
-    $('who').value = store.get('who') ?? String(players[0]?.account_id ?? '');
+    // nobody is picked for a visitor; the PC running the site starts on its owner
+    const setWho = (id, name = '') => { state.who = id; $('who').value = name; };
+    const search = text => getJson('/api/search?q=' + encodeURIComponent(text), 1);
+    const remembered = store.get('who') ?? (session.owner ? String(session.owner) : '');
+    state.who = remembered;
+    if (remembered) search(remembered).then(found => { if (state.who === remembered && found[0]) $('who').value = found[0].name; else if (!found[0]) setWho('')}).catch(() => {});
 
     const fill = () => {
-        const who = $('who').value;
+        const who = state.who;
         const shown = who ? matches.filter(m => m.who[who]) : matches;
         $('match').replaceChildren(...shown.map(m => {
             if (m.pending) {
@@ -210,7 +216,7 @@ async function start() {
         let shown = fill().filter(m => !m.pending);
         // a shared link wins over the remembered player: show everyone if the match is not theirs
         if (wanted && !shown.some(m => m.id === wanted) && matches.some(m => m.id === wanted && !m.pending)) {
-            $('who').value = '';
+            setWho('');
             shown = fill().filter(m => !m.pending);
         }
         const link = shown.find(m => m.id === wanted);
@@ -220,7 +226,7 @@ async function start() {
         else note('No matches for this player yet. New editions arrive as replays are collected: check back later.');
     };
     $('match').onchange = () => load($('match').value);
-    $('who').onchange = () => { store.set('who', $('who').value); first(); };
+    finder($('who'), $('finder-list'), { search, onPick: item => { setWho(item ? String(item.account_id) : '', item ? item.name : ''); store.set('who', state.who); first(); } });
     await first();
 }
 

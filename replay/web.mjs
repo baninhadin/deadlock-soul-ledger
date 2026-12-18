@@ -6,7 +6,8 @@ import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { brotliCompress, brotliDecompress, constants, gzip, brotliDecompressSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { hasSlices, listPlayers, pendingMatches, readBlobCompressed, readMatch, readMatches, readSliceCompressed } from './store.mjs';
+import { searchPlayers, accountIdFrom } from './search.mjs';
+import { getMeta, hasSlices, listPlayers, pendingMatches, readBlobCompressed, readMatch, readMatches, readSliceCompressed } from './store.mjs';
 import { buildFriends, digestMatch } from './friends.mjs';
 
 export const SITE = 'https://deadlock.tole.lol';
@@ -90,9 +91,13 @@ const reasonFor = m => m.status === 'gone' ? 'replay deleted by Valve'
     : m.started && Date.now() - m.started > KEY_WINDOW_MS ? 'expired: past 21 days, no key saved'
     : REASON[m.status] || m.status;
 const cachedLists = { at: 0, friends: null, everything: null };
+/** Accounts that asked to be left out: no search hit, no match listed for them on the public site, and their name is masked inside matches. */
+const hiddenAccounts = () => new Set((getMeta('hiddenAccounts', []) || []).map(String));
+const visiblePlayers = () => { const hidden = hiddenAccounts(); return listPlayers().filter(p => !hidden.has(String(p.account_id))); };
+
 function lists() {
     if (cachedLists.friends && Date.now() - cachedLists.at < 15000) return cachedLists;
-    const people = listPlayers();
+    const people = visiblePlayers();
     const accounts = new Set(people.map(p => String(p.account_id)));
     const read = readMatches();
     const friendMatches = [];
@@ -148,7 +153,7 @@ export const warmFriends = () => friendsData().catch(() => {});
 
 // ---- the page, with a real summary in it for search engines and slow connections ----
 const when = ms => new Date(ms).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-const line = (m, names) => Object.entries(m.who).map(([account, [hero, won]]) => `${names.get(account) || 'A friend'} played ${hero} and ${won ? 'won' : 'lost'}`).join('; ');
+const line = (m) => Object.values(m.who).map(([hero, won]) => `${hero} ${won ? 'won' : 'lost'}`).join('; ');
 
 // the picture a shared match link shows: the card art of the first friend's hero
 let heroCards = null;
@@ -272,10 +277,16 @@ export function createWebHandler({ admin, health }) {
             }
             return done(200, await entry(`img:${picture[1]}`, fromDisk(join(IMG, picture[1])), TYPES[picture[2]]), picture[2] === 'json' ? CACHE_CONTROL.players : target.searchParams.has('v') ? CACHE_CONTROL.versioned : CACHE_CONTROL.picture);
         }
-        if (url === '/api/players') {
-            return done(200, await entry('players', () => ({ body: JSON.stringify(listPlayers().map(({ account_id, name }) => ({ account_id, name }))), stamp: lists().at }), TYPES.json), CACHE_CONTROL.players);
+        // visitors never get the list of players: they search for one. Only the PC running the site sees its own account.
+        if (url === '/api/session') {
+            const owner = local ? (getMeta('ownerAccount', null) ?? listPlayers()[0]?.account_id ?? null) : null;
+            return done(200, { type: TYPES.json, body: Buffer.from(JSON.stringify({ local, owner })) }, CACHE_CONTROL.none);
+        }
+        if (url === '/api/search') {
+            return done(200, { type: TYPES.json, body: Buffer.from(JSON.stringify(searchPlayers(visiblePlayers(), target.searchParams.get('q')))) }, CACHE_CONTROL.none);
         }
         if (url === '/api/friends') {
+            if (!local) return done(404, notFound(url));       // the friends page names every player we follow
             const body = await friendsData();
             return done(200, await entry('friends', () => ({ body, stamp: digests.get('stamp') }), TYPES.json), CACHE_CONTROL.matches);
         }
@@ -295,6 +306,19 @@ export function createWebHandler({ admin, health }) {
         }
         const id = /^\/api\/match\/(\d{1,12})$/.exec(url)?.[1];
         const known = id && (local ? lists().everyId : lists().byId).get(id);
+        if (known && !local && hiddenAccounts().size) {
+            // someone in this match asked to be left out: their name is replaced before it leaves
+            const hidden = hiddenAccounts(), row = lists().everyId.get(id);
+            if (row && Object.keys(row.who).some(account => hidden.has(account))) {
+                const key = `match:${id}:${known.read_at}:masked:${[...hidden].sort().join(',')}`;
+                const hit = await entry(key, () => {
+                    const match = JSON.parse(brotliDecompressSync(readBlobCompressed(id)).toString('utf8'));
+                    for (const hero of Object.keys(match.accounts || {})) if (hidden.has(String(match.accounts[hero]))) { match.players[hero] = 'Hidden player'; match.accounts[hero] = 0; }
+                    return { body: JSON.stringify(match), stamp: `${known.read_at}:${key.length}` };
+                }, TYPES.json);
+                return done(200, hit, CACHE_CONTROL.match);
+            }
+        }
         if (known) {
             // the stored brotli bytes go out untouched when the browser accepts them
             const hit = await entry(`match:${id}:${known.read_at}`, () => ({ body: Buffer.alloc(0), compressed: readBlobCompressed(id), stamp: known.read_at }), TYPES.json);

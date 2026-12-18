@@ -1,0 +1,24 @@
+name: Remove my data
+description: Leave a player out of the site
+title: "Remove: "
+labels: [privacy]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Leaves you out of the search, hides your name inside every match, and stops your matches from being listed for you. The match itself stays, as the other eleven players are in it too.
+        Never post a password or a Steam token here.
+  - type: input
+    id: profile
+    attributes:
+      label: Your Steam profile link or account id
+      description: A link like steamcommunity.com/profiles/7656119... or the number in your Deadlock profile.
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Confirm
+      options:
+        - label: This is my own account
+          required: true

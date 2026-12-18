@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.2.0] - 2026-12-18
+Made for a public site.
+
+### Privacy
+- The Player dropdown is a search box: a name from its first letters, an account id or a Steam profile link. The server answers searches only and never sends the list of players
+- The friends page is served only to the PC running the site
+- Pages prepared for search engines no longer name players
+- `node replay/hide.mjs` leaves a player out: no search hit, name masked inside every match, matches no longer listed for them
+- A "Remove my data" issue template, linked from the site footer
+
+### Viewer
+- A footer with the Valve disclaimer, deadlock-api credit, the source link and the removal link
+- Trading lists in Ballistics are each sorted by their own damage
+- Stack names sit apart from hero names in the stacks table
+
+### Tooling
+- Offline test for the player search, included in `node replay/check.mjs`
+- The layout audit no longer flags a map that has nothing to scroll along with
+
 ## [0.1.0] - 2026-12-18
 First public release.
 
