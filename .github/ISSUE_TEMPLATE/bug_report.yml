@@ -1,0 +1,30 @@
+name: Bug report
+description: Something is wrong or looks off
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead. A screenshot helps.
+    validations:
+      required: true
+  - type: input
+    id: match
+    attributes:
+      label: Match id (if it is about one match)
+  - type: input
+    id: where
+    attributes:
+      label: Tab and sub-tab
+      placeholder: Ballistics > Mitigated
+  - type: dropdown
+    id: device
+    attributes:
+      label: Screen
+      options: [Desktop, Phone, Vertical monitor, Other]
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Never paste a Steam token, a Discord webhook or a password.

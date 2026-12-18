@@ -1,0 +1,16 @@
+name: Feature request
+description: A stat, a view or a fix you would like
+labels: [enhancement]
+body:
+  - type: textarea
+    id: want
+    attributes:
+      label: What do you want to see
+      description: Say what question it answers. A number from the game you know the formula of is the best kind of request.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Where you have seen it
+      description: The game's own screen, another tool, a screenshot.

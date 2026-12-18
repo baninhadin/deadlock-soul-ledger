@@ -1,8 +1,43 @@
 # Soul Ledger
 
+[![CI](https://github.com/baninhadin/deadlock-soul-ledger/actions/workflows/ci.yml/badge.svg)](https://github.com/baninhadin/deadlock-soul-ledger/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Deadlock match analysis built from the replay itself: who gave souls to whom, every fight, every ability and item, damage by source, stacks, and a 1920s-newspaper viewer for it all. Statlocker-style stats, but read from the full replay rather than the post-match summary.
 
-Not affiliated with or endorsed by Valve. Deadlock and its art belong to Valve; this repo contains none of it.
+**Live site:** https://deadlock.tole.lol
+
+Not affiliated with or endorsed by Valve. Deadlock and its art belong to Valve. This repo contains none of it, the screenshots below show it only as the game's own portraits and icons inside the viewer.
+
+![The front page: headline, MVP, highlights and the MVP count](docs/screenshots/front-page.webp)
+
+## What it shows
+- **Follow the souls:** a map you can scrub, with every hero's items, abilities and net worth at that second
+- **Money trail:** who fed whom, kills and soul bags, as a web and a table
+- **Ballistics:** damage, healing, blocked damage and crowd control by source, and the stacks that build up all match (Bebop's bomb, Vindicta's ult, Trophy Collector)
+- **Box score:** the game's own numbers, with a switch for players only, everything else, or both, so you can see what each one counts
+- **Finance, obituaries, war report, streets, shopping, crime map** and a friends view
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/follow-the-souls.webp" alt="Follow the souls"></td>
+    <td><img src="docs/screenshots/money-trail.webp" alt="Money trail"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/ballistics-stacks.webp" alt="Ballistics and stacks"></td>
+    <td><img src="docs/screenshots/finance.webp" alt="Finance"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/obituaries.webp" alt="Obituaries"></td>
+    <td><img src="docs/screenshots/box-score.webp" alt="Box score"></td>
+  </tr>
+</table>
+
+It also works on a phone:
+
+<img src="docs/screenshots/phone-ballistics.webp" alt="Ballistics on a phone" width="260">
+
+Screenshots use a real match with every player name replaced.
 
 ## How a match gets in
 A match needs its replay, and a replay needs a key (a "salt") from Valve. Soul Ledger asks for keys in this order and stops at the first that answers:

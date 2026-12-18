@@ -195,12 +195,13 @@ img.icon.gun { background: var(--gun); } img.icon.melee { background: var(--mele
 .lbl { display: inline-flex; align-items: center; gap: 8px; }
 .scroll { overflow-x: auto; }
 .pairs th, .pairs td { padding: 6px 5px; }
+td:first-child > .dim { margin-left: 8px; }
 @media (max-width: 600px) {
   /* the name column stays put while the figures scroll, and the player's name sits under the hero's */
   th:first-child, td:first-child { position: sticky; left: 0; z-index: 1; padding-left: 4px; padding-right: 6px; background: var(--paper-lit); }
   tr.focus td:first-child { background: color-mix(in srgb, var(--gun) 24%, var(--paper-lit)); }
   td:first-child { min-width: 128px; max-width: 54vw; white-space: normal; overflow-wrap: break-word; }
-  td:first-child > .dim { display: block; white-space: normal; max-width: none; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+  td:first-child > .dim { margin-left: 0; display: block; white-space: normal; max-width: none; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
 }
 table { border-collapse: collapse; width: 100%; }
 th, td { padding: 6px 10px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--hair); }

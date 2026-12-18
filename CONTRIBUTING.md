@@ -1,0 +1,19 @@
+# Contributing
+
+Small, focused pull requests are easiest to review.
+
+1. `cd replay && npm install`
+2. Make the change. The viewer is plain JavaScript in `replay/app/`, the reader and server are in `replay/`.
+3. `node replay/check.mjs` must pass. It checks every script parses, the Python compiles, the offline tests, and that the production bundle builds.
+4. For anything visual, look at it at desktop width and at phone width (390 px). `replay/smoke.mjs` and `replay/audit_layout.mjs` open every tab in a headless browser if you have `puppeteer-core` and a Chrome headless shell.
+
+Conventions
+- Commit messages: Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`), one logical change each.
+- A number shown in two places must agree. `replay/audit_numbers.mjs` checks this across stored matches.
+- Say what a number counts (players only, or everything on the map). The viewer tags the box score columns for this reason.
+
+Never commit
+- a player list (`players.json`), a Steam token (`out/gcbot.json`), a Discord webhook, a replay (`.dem`), or any of Valve's game art. They are all in `.gitignore`.
+- real player names in tests, screenshots or examples. Use `Player 1`.
+
+You do not need a Deadlock install to run the check or the tests, only to build the art for a full local site.
