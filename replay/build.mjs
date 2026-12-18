@@ -26,7 +26,7 @@ for (const name of files.filter(file => file !== script)) for (const quote of ['
 if (/["'`]\.\/[\w-]+\.js["'`]/.test(inlineCode)) throw new Error('a relative chunk import is left in the inline script');
 
 // the data the first screen waits for starts downloading while the script is still arriving
-const early = ['/api/matches', '/api/session', '/img/assets.json', '/img/map.json']
+const early = ['/api/session', '/img/assets.json', '/img/map.json']
     .map(url => `<link rel="preload" as="fetch" href="${url}" crossorigin>`).join('\n');
 const page = readFileSync(here('./app/index.html'), 'utf8')
     .replace('<link rel="stylesheet" href="/app/gazette.css">', `<style>${style}</style>\n${early}`)

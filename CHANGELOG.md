@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.3.0] - 2026-12-18
+A real front door.
+
+### Landing and search
+- No more match dropdown. The site opens on a front desk: a search box, the latest matches as cards, how matches get in and what each label means
+- The search takes a match id (or its first digits), a Steam id, a Steam profile link or an account id. Names are not searched
+- Results are informative: a match shows date, length, result and both teams, a player shows their record, last game and favourite heroes
+- Clear labels for a match that is ready, an archive copy (replay deleted), waiting for a key, or expired
+- Player files list every match a player is in, filterable by result and hero, with newer and older links when a match is opened from one
+- Pages have their own addresses (`?match=`, `?player=`) and work with the back button
+
+### Under the hood
+- Each match keeps a small card (teams, kills, who played what) made when it is stored, so lists and search never open a full match. `replay/backfill_cards.mjs` made them for older matches
+- `/api/search`, `/api/recent` and `/api/player/<id>` replace the list of players and the list of matches
+- The sitemap and the text prepared for search engines list the newest matches and name nobody
+
 ## [0.2.0] - 2026-12-18
 Made for a public site.
 

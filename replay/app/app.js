@@ -5,7 +5,9 @@ import { scoreboard, souls, damage } from './views-a.js';
 import { installCards } from './cards.js';
 import { usualPanel } from './usual.js';
 import { linkTimes } from './times.js';
+import { landingPage, playerPage, missing, to } from './home.js';
 import { finder } from './finder.js';
+import { dateOf } from './format.js';
 
 // [label, the view, or null and a loader that fetches its code the first time the tab is opened]
 const VIEWS = {
@@ -138,6 +140,7 @@ async function getJson(url, tries = 3) {
 
 async function load(id) {
     state.match = null;
+    state.loading = id;
     clearInterval(state.timer);
     state.stop?.();
     $('heroes').replaceChildren();
@@ -145,22 +148,41 @@ async function load(id) {
     $('view').replaceChildren(loader());
     let match;
     try {
-        match = await getJson('/api/match/' + id);
+        // the matches that are only an archive copy are listed once, so the match can say so
+        const [found, list] = await Promise.all([getJson('/api/match/' + id), state.deprecated ? null : getJson('/api/matches').catch(() => [])]);
+        match = found;
+        if (list) state.deprecated = new Set(list.filter(m => m.deprecated).map(m => m.id));
     } catch (error) {
-        if ($('match').value === id) note(error.message, () => load(id));
+        if (state.loading === id) note(error.message, () => load(id));
         return;
     }
-    if ($('match').value !== id) return;   // you picked another match meanwhile
+    if (state.loading !== id) return;   // you opened something else meanwhile
     state.match = match;
-    const link = new URL(location.href);
-    link.searchParams.set('match', id);
-    history.replaceState(null, '', link);
+    document.title = `Match No. ${id}, ${dateOf(match.started * 1000)} | The Soul Ledger`;
     const who = Number(state.who);
     const remembered = state.match.heroes.find(x => who && state.match.accounts?.[x] === who)
         || state.match.heroes.find(x => state.match.players[x] === store.get('player'));
     state.focus = remembered || state.match.heroes[0];
     $('tape').replaceChildren(...ticker(state.match));
+    matchLine(match, id);
     draw();
+}
+
+/** above a match: the way back, which match this is, and the neighbours when you came from a player's file */
+function matchLine(match, id) {
+    const line = $('matchline');
+    line.hidden = false;
+    line.replaceChildren(
+        to(go, state.who ? { player: state.who } : {}, { class: 'back' }, state.who ? '\u2190 Player file' : '\u2190 Front desk'),
+        h('span', { class: 'which' }, `Match No. ${id}, ${new Date(match.started * 1000).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}`));
+    if (!state.who) return;
+    const player = state.who;
+    getJson('/api/player/' + player, 1).then(p => {
+        const ids = p.matches.filter(m => m.h).map(m => m.id), at = ids.indexOf(String(id));
+        if (at < 0 || state.loading !== String(id)) return;
+        line.append(...[at > 0 && to(go, { match: ids[at - 1], player }, { class: 'step', title: 'The next match' }, 'Newer \u203a'),
+            at < ids.length - 1 && to(go, { match: ids[at + 1], player }, { class: 'step', title: 'The match before' }, '\u2039 Older')].filter(Boolean));
+    }).catch(() => {});
 }
 
 function setTheme(name) {
@@ -169,15 +191,60 @@ function setTheme(name) {
     store.set('theme', name);
 }
 
+const today = () => 'Late edition, ' + new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+const search = text => getJson('/api/search?q=' + encodeURIComponent(text), 1);
+
+/** open a match, a player's file, or (no parameters) the front desk, without reloading the page */
+function go(params = {}) {
+    const url = new URL(location.href);
+    url.search = new URLSearchParams(params).toString();
+    url.hash = '';
+    history.pushState(null, '', url);
+    scrollTo(0, 0);
+    route();
+}
+const pick = item => go(item.type === 'player' ? { player: item.id } : { match: item.id });
+const desk = { go, search, pick };
+
+/** what the address says: ?match= opens a match, ?player= a player's file, nothing is the front desk */
+function route() {
+    const query = new URLSearchParams(location.search);
+    const match = /^\d{1,12}$/.test(query.get('match') || '') ? query.get('match') : '';
+    const player = /^\d{3,12}$/.test(query.get('player') || '') ? query.get('player') : '';
+    state.who = player;
+    clearInterval(state.timer);
+    state.stop?.();
+    state.stop = null;
+    $('tip').hidden = true;
+    document.body.dataset.page = match ? 'match' : player ? 'player' : 'home';
+    if (match) {
+        state.view = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'front';
+        load(match);
+        return;
+    }
+    state.match = null;
+    state.loading = '';
+    $('score').replaceChildren();
+    $('heroes').replaceChildren();
+    $('matchline').hidden = true;
+    $('edition').textContent = today();
+    document.title = player ? 'Player file | The Soul Ledger' : 'The Soul Ledger: who gave souls to whom in Deadlock';
+    $('view').replaceChildren(loader());
+    const ticket = state.page = (state.page || 0) + 1;
+    const draw = (promise, page) => promise.then(data => { if (ticket === state.page) $('view').replaceChildren(...page(data)); },
+        error => { if (ticket === state.page) $('view').replaceChildren(...missing(error.message, desk)); });
+    if (player) draw(getJson('/api/player/' + player), data => playerPage(data, desk));
+    else draw(getJson('/api/recent'), data => landingPage(data, desk));
+}
+
 async function start() {
     setTheme(store.get('theme') || 'day');
     $('theme').onclick = () => setTheme(document.documentElement.dataset.theme === 'night' ? 'day' : 'night');
     // everything the first screen needs is requested at once
-    const [assets, map, matches, session] = await Promise.all([
+    const [assets, map, session] = await Promise.all([
         getJson('/img/assets.json').catch(() => state.assets), getJson('/img/map.json').catch(() => null),
-        getJson('/api/matches'), getJson('/api/session').catch(() => ({ local: false, owner: null }))]);
+        getJson('/api/session').catch(() => ({ local: false, owner: null }))]);
     state.assets = assets;
-    state.deprecated = new Set(matches.filter(m => m.deprecated).map(m => m.id));   // matches whose replay is gone: they keep their old, smaller data
     state.assets.map = map;
     // the friends page names everyone we follow: only the PC running the site sees it
     if (!session.local) delete VIEWS.friends;
@@ -187,47 +254,9 @@ async function start() {
     const tabBarHeight = () => document.documentElement.style.setProperty('--nav-h', `${getComputedStyle($('nav')).position === 'sticky' ? $('nav').offsetHeight : 0}px`);
     new ResizeObserver(tabBarHeight).observe($('nav'));
     addEventListener('resize', tabBarHeight);
-    const when = ms => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-    // nobody is picked for a visitor; the PC running the site starts on its owner
-    const setWho = (id, name = '') => { state.who = id; $('who').value = name; };
-    const search = text => getJson('/api/search?q=' + encodeURIComponent(text), 1);
-    const remembered = store.get('who') ?? (session.owner ? String(session.owner) : '');
-    state.who = remembered;
-    if (remembered) search(remembered).then(found => { if (state.who === remembered && found[0]) $('who').value = found[0].name; else if (!found[0]) setWho('')}).catch(() => {});
-
-    const fill = () => {
-        const who = state.who;
-        const shown = who ? matches.filter(m => m.who[who]) : matches;
-        $('match').replaceChildren(...shown.map(m => {
-            if (m.pending) {
-                // not read yet: listed so you can see it exists, but there is nothing to open
-                const waiting = new Option(`${m.id}, ${m.started ? when(m.started) : 'date unknown'}, not downloaded yet (${m.pending})`, m.id);
-                waiting.disabled = true;
-                return waiting;
-            }
-            const mine = m.who[who];
-            const label = m.started ? when(m.started) + (mine ? `, ${mine[0]}, ${mine[1] ? 'won' : 'lost'}` : '') : 'not read yet';
-            return new Option(`${m.id}, ${label}${m.deprecated ? ' \u00b7 deprecated' : m.upgrading ? ' \u00b7 older data' : ''}`, m.id);
-        }));
-        return shown;
-    };
-    const wanted = new URLSearchParams(location.search).get('match');
-    const first = async () => {
-        let shown = fill().filter(m => !m.pending);
-        // a shared link wins over the remembered player: show everyone if the match is not theirs
-        if (wanted && !shown.some(m => m.id === wanted) && matches.some(m => m.id === wanted && !m.pending)) {
-            setWho('');
-            shown = fill().filter(m => !m.pending);
-        }
-        const link = shown.find(m => m.id === wanted);
-        if (link) $('match').value = link.id;
-        else if (shown.length) $('match').value = shown[0].id;
-        if (shown.length) await load(link ? link.id : shown[0].id);
-        else note('No matches for this player yet. New editions arrive as replays are collected: check back later.');
-    };
-    $('match').onchange = () => load($('match').value);
-    finder($('who'), $('finder-list'), { search, onPick: item => { setWho(item ? String(item.account_id) : '', item ? item.name : ''); store.set('who', state.who); first(); } });
-    await first();
+    finder($('find'), $('finder-list'), { search, onPick: pick });
+    addEventListener('popstate', route);
+    route();
 }
 
 // an image that failed (a dropped connection, a restart on the server) gets one more try instead of staying broken

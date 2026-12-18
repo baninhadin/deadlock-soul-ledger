@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { brotliCompress, brotliDecompress, constants, gzip, brotliDecompressSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { searchPlayers, accountIdFrom } from './search.mjs';
+import { buildIndex, matchOut, playerOut, suggest } from './search.mjs';
 import { getMeta, hasSlices, listPlayers, pendingMatches, readBlobCompressed, readMatch, readMatches, readSliceCompressed } from './store.mjs';
 import { buildFriends, digestMatch } from './friends.mjs';
 
@@ -90,7 +90,7 @@ const REASON = { queued: 'waiting to be downloaded', no_key: 'waiting for a key'
 const reasonFor = m => m.status === 'gone' ? 'replay deleted by Valve'
     : m.started && Date.now() - m.started > KEY_WINDOW_MS ? 'expired: past 21 days, no key saved'
     : REASON[m.status] || m.status;
-const cachedLists = { at: 0, friends: null, everything: null };
+const cachedLists = { at: 0, friends: null, everything: null, index: null, counts: null };
 /** Accounts that asked to be left out: no search hit, no match listed for them on the public site, and their name is masked inside matches. */
 const hiddenAccounts = () => new Set((getMeta('hiddenAccounts', []) || []).map(String));
 const visiblePlayers = () => { const hidden = hiddenAccounts(); return listPlayers().filter(p => !hidden.has(String(p.account_id))); };
@@ -106,12 +106,16 @@ function lists() {
         const named = Object.fromEntries(Object.entries(m.who).filter(([account]) => accounts.has(account)));
         if (Object.keys(named).length) friendMatches.push({ id: m.id, started: m.started, who: named, size: m.size, read_at: m.read_at, deprecated: m.rich < 0 ? 1 : 0, upgrading: m.rich === 0 ? 1 : 0 });
     }
-    const pending = pendingMatches().filter(m => m.friends.length).map(m => ({
+    const pendingAll = pendingMatches();
+    const waiting = pendingAll.map(m => { const reason = reasonFor(m); return { id: m.id, started: m.started, reason, expired: /^(expired|replay deleted)/.test(reason) }; });
+    const pending = pendingAll.filter(m => m.friends.length).map(m => ({
         id: m.id, started: m.started, pending: reasonFor(m), who: Object.fromEntries(m.friends.map(a => [String(a), []])),
     }));
+    const index = buildIndex(read, waiting, hiddenAccounts());
     const byId = new Map(friendMatches.map(m => [m.id, m]));
     Object.assign(cachedLists, {
-        at: Date.now(), friends: friendMatches, byId, pending, names: new Map(people.map(p => [String(p.account_id), p.name])),
+        at: Date.now(), index, counts: { read: index.matches.length, waiting: waiting.filter(w => !w.expired).length, expired: waiting.filter(w => w.expired).length },
+        friends: friendMatches, byId, pending, names: new Map(people.map(p => [String(p.account_id), p.name])),
         everything: read.map(m => ({ id: m.id, started: m.started, who: m.who, size: m.size, read_at: m.read_at, deprecated: m.rich < 0 ? 1 : 0, upgrading: m.rich === 0 ? 1 : 0 })),
         everyId: new Map(read.map(m => [m.id, m])),
     });
@@ -164,13 +168,13 @@ function heroCard(name) {
 
 function renderPage(template, matchId) {
     const { friends: items, byId, names } = lists();
-    const m = matchId && byId.get(matchId);
+    const m = matchId && (byId.get(matchId) || lists().everyId.get(matchId) && { id: matchId, started: lists().everyId.get(matchId).started, who: Object.fromEntries(Object.entries(lists().everyId.get(matchId).card?.p || {}).slice(0, 4).map(([x, v]) => [x, [v[0], v[1] === lists().everyId.get(matchId).card.win ? 1 : 0]])) });
     const url = m ? `${SITE}/?match=${m.id}` : `${SITE}/`;
-    const title = m ? `Match ${m.id}, ${when(m.started)}: ${line(m, names)} | The Soul Ledger` : 'The Soul Ledger: who gave souls to whom in Deadlock';
-    const blurb = m ? `Deadlock match ${m.id} from ${when(m.started)}: ${line(m, names)}. Souls given and taken, fights, deaths, builds and the map.`
+    const title = m ? `Match ${m.id}, ${when(m.started)}: ${line(m)} | The Soul Ledger` : 'The Soul Ledger: who gave souls to whom in Deadlock';
+    const blurb = m ? `Deadlock match ${m.id} from ${when(m.started)}: ${line(m)}. Souls given and taken, fights, deaths, builds and the map.`
         : 'Past-match reports for Deadlock told like a 1920s newspaper: who donated souls to whom through kills and soul bags, fights, deaths, builds, objectives and the map.';
-    const recent = items.slice(0, 12).map(x => `<li><a href="/?match=${x.id}">Match No. ${x.id}, ${escapeHtml(when(x.started))}: ${escapeHtml(line(x, names))}</a></li>`).join('');
-    const first = matchId || items.find(x => x.who[String(listPlayers()[0]?.account_id)])?.id || items[0]?.id;
+    const recent = lists().index.matches.slice(0, 12).map(x => `<li><a href="/?match=${x.id}">Match No. ${x.id}, ${escapeHtml(when(x.started))}: ${x.card.win ? `${x.card.win === 1 ? 'Hidden King' : 'Archmother'} won ${x.card.k[x.card.win - 1]} to ${x.card.k[2 - x.card.win]}` : 'result unknown'}</a></li>`).join('');
+    const first = matchId;
     return template
         .replace(/<title>.*?<\/title>/, `<title>${escapeHtml(title)}</title>`)
         .replace(/(<meta name="description" content=")[^"]*"/, `$1${escapeHtml(blurb)}"`)
@@ -181,11 +185,11 @@ function renderPage(template, matchId) {
         .replace(/(<link rel="canonical" href=")[^"]*"/, `$1${url}"`)
         .replace('<!--ssr-->', `<section class="ssr"><h2>${m ? `Match No. ${m.id}` : 'Latest editions'}</h2><p>${escapeHtml(blurb)}</p><ul>${recent}</ul></section>`)
         // the match the page opens first is requested while the script is still downloading
-        .replace('</head>', `${first ? `<link rel="preload" as="fetch" href="/api/match/${first}" crossorigin>\n` : ''}</head>`);
+        .replace('</head>', `<link rel="preload" as="fetch" href="${first ? `/api/match/${first}` : '/api/recent'}" crossorigin>\n</head>`);
 }
 
 function sitemap() {
-    const { friends: items } = lists();
+    const items = lists().index.matches.slice(0, 2000);
     const row = (loc, last) => `<url><loc>${loc}</loc>${last ? `<lastmod>${new Date(last).toISOString().slice(0, 10)}</lastmod>` : ''}</url>`;
     return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${row(SITE + '/', items[0]?.started)}${items.map(m => row(`${SITE}/?match=${m.id}`, m.started)).join('')}</urlset>`;
 }
@@ -282,8 +286,18 @@ export function createWebHandler({ admin, health }) {
             const owner = local ? (getMeta('ownerAccount', null) ?? listPlayers()[0]?.account_id ?? null) : null;
             return done(200, { type: TYPES.json, body: Buffer.from(JSON.stringify({ local, owner })) }, CACHE_CONTROL.none);
         }
-        if (url === '/api/search') {
-            return done(200, { type: TYPES.json, body: Buffer.from(JSON.stringify(searchPlayers(visiblePlayers(), target.searchParams.get('q')))) }, CACHE_CONTROL.none);
+        const json = (body, control = CACHE_CONTROL.none) => done(200, { type: TYPES.json, body: Buffer.from(JSON.stringify(body)) }, control);
+        // what was typed in the search box: a match id, or a Steam id. Names are not searched.
+        if (url === '/api/search') return json(suggest(lists().index, target.searchParams.get('q')));
+        // the front desk: the newest editions and how many matches are in each state
+        if (url === '/api/recent') { const l = lists(); return json({ matches: l.index.matches.slice(0, 12).map(matchOut), counts: l.counts }, CACHE_CONTROL.matches); }
+        const playerId = /^\/api\/player\/(\d{3,12})$/.exec(url)?.[1];
+        if (playerId) {
+            const l = lists(), found = l.index.players.get(playerId);
+            if (!found) return done(404, notFound(url));
+            const matches = l.index.matches.filter(m => m.card.p[playerId]).map(m => { const [hero, side, kills, deaths, assists] = m.card.p[playerId]; return { ...matchOut(m), me: { hero, side, kills, deaths, assists }, won: m.card.win === side }; });
+            const waiting = l.pending.filter(m => playerId in m.who).map(m => ({ type: 'match', id: m.id, started: m.started, status: /^(expired|replay deleted)/.test(m.pending) ? 'expired' : 'waiting', reason: m.pending }));
+            return json({ ...playerOut(found), matches: [...waiting, ...matches].sort((a, b) => b.started - a.started).slice(0, 400) }, CACHE_CONTROL.matches);
         }
         if (url === '/api/friends') {
             if (!local) return done(404, notFound(url));       // the friends page names every player we follow

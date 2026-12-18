@@ -1,6 +1,7 @@
 // Everything the site knows about matches and friends, in one SQLite file (out/ledger.db),
 // plus the read matches themselves as brotli-compressed JSON (out/matches/<id>.v3.json.br).
 // Only the main app writes here; WAL mode and a busy timeout keep any second reader from stalling it.
+import { makeCard } from './card.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { brotliCompressSync, brotliDecompressSync, constants } from 'node:zlib';
@@ -36,7 +37,7 @@ db.exec(`
     CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `);
 // columns added later: the data version of the full extract (0 = only the old summary, -1 = cannot be upgraded any more), and the replay key
-for (const [name, definition] of [['rich', 'INTEGER NOT NULL DEFAULT 0'], ['replay_url', "TEXT NOT NULL DEFAULT ''"], ['key_source', "TEXT NOT NULL DEFAULT ''"], ['key_at', 'INTEGER NOT NULL DEFAULT 0']]) {
+for (const [name, definition] of [['card', "TEXT NOT NULL DEFAULT ''"], ['rich', 'INTEGER NOT NULL DEFAULT 0'], ['replay_url', "TEXT NOT NULL DEFAULT ''"], ['key_source', "TEXT NOT NULL DEFAULT ''"], ['key_at', 'INTEGER NOT NULL DEFAULT 0']]) {
     if (!db.prepare('PRAGMA table_info(matches)').all().some(c => c.name === name)) db.exec(`ALTER TABLE matches ADD COLUMN ${name} ${definition}`);
 }
 
@@ -135,6 +136,7 @@ export function sweepExcluded() {
 /** Stores a read match and records what the lists need from it. `text` is the JSON the reader wrote. */
 export function saveMatch(id, text, note = '', richText = '') {
     const d = JSON.parse(text);
+    const card = JSON.stringify(makeCard(d));
     const why = whyExcluded(d);
     if (why) { run(`INSERT INTO matches (id, started, status) VALUES (?, ?, 'excluded') ON CONFLICT(id) DO NOTHING`, id, d.started * 1000); exclude(id, why); return why; }
     const who = {};
@@ -152,11 +154,11 @@ export function saveMatch(id, text, note = '', richText = '') {
         for (const name of SLICES) rmSync(slicePath(id, name), { force: true });      // cut from the old extract: rebuilt from this one
         rich = RICH_VERSION;
     }
-    run(`INSERT INTO matches (id, started, status, who, size, current, read_at, note, rich) VALUES (?, ?, 'read', ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET started = excluded.started, status = 'read', who = excluded.who, size = excluded.size,
+    run(`INSERT INTO matches (id, started, status, who, size, current, read_at, note, rich, card) VALUES (?, ?, 'read', ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET started = excluded.started, status = 'read', who = excluded.who, size = excluded.size, card = excluded.card,
          current = excluded.current, read_at = excluded.read_at, attempts = 0, retry_after = 0, note = excluded.note,
          rich = CASE WHEN excluded.rich > 0 THEN excluded.rich ELSE matches.rich END`,
-    id, d.started * 1000, JSON.stringify(who), packed.length, text.includes('"mapEvents"') ? 1 : 0, Date.now(), note, rich);
+    id, d.started * 1000, JSON.stringify(who), packed.length, text.includes('"mapEvents"') ? 1 : 0, Date.now(), note, rich, card);
 }
 
 // ---- the fetch queue ----
@@ -199,7 +201,8 @@ export const setState = (id, status, { note = '', retryAfter = 0, attempt = fals
 export const queueCounts = () => Object.fromEntries(all(`SELECT CASE WHEN status = 'read' AND rich = 0 THEN 'upgrade' WHEN status = 'read' AND rich < 0 THEN 'deprecated' ELSE status END AS s, COUNT(*) AS n FROM matches GROUP BY s`).map(r => [r.s, r.n]));
 
 // ---- what the site lists ----
-export const readMatches = () => all(`SELECT id, started, who, size, read_at, current, rich FROM matches WHERE status = 'read' ORDER BY id DESC`)
-    .map(r => ({ ...r, id: String(r.id), who: JSON.parse(r.who) }));
+export const readMatches = () => all(`SELECT id, started, who, size, read_at, current, rich, card FROM matches WHERE status = 'read' ORDER BY id DESC`)
+    .map(r => ({ ...r, id: String(r.id), who: JSON.parse(r.who), card: r.card ? JSON.parse(r.card) : null }));
+export const setCard = (id, card) => run('UPDATE matches SET card = ? WHERE id = ?', JSON.stringify(card), id);
 export const pendingMatches = () => all(`SELECT id, started, friends, status, note FROM matches WHERE status NOT IN ('read', 'excluded') ORDER BY id DESC`)
     .map(r => ({ ...r, id: String(r.id), friends: JSON.parse(r.friends) }));

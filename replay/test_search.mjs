@@ -1,20 +1,36 @@
 import assert from 'node:assert/strict';
-import { accountIdFrom, searchPlayers } from './search.mjs';
+import { accountIdFrom, buildIndex, suggest } from './search.mjs';
 
-const people = [{ account_id: 111111111, name: 'Alpha' }, { account_id: 222222222, name: 'alpine' }, { account_id: 333333333, name: 'Beta' }, { account_id: 444444444, name: '狮子座' }];
-const names = list => list.map(p => p.name);
+const card = (win, p) => ({ dur: 1800, win, k: [10, 12], h: [['A', 'B'], ['C', 'D']], p });
+const read = [
+    { id: 150000001, started: 1000, rich: 4, card: card(1, { 111111111: ['A', 1, 5, 2, 3, 'Ann'], 222222222: ['C', 2, 4, 6, 1, 'Bo'] }) },
+    { id: 150000002, started: 2000, rich: 4, card: card(2, { 111111111: ['B', 1, 1, 9, 2, 'Ann2'], 333333333: ['D', 2, 8, 1, 5, 'Cy'] }) },
+    { id: 160000003, started: 3000, rich: -1, card: card(1, { 111111111: ['A', 1, 7, 3, 4, 'Ann3'] }) },
+    { id: 170000004, started: 4000, rich: 4, card: null },
+];
+const waiting = [{ id: 150000009, started: 500, reason: 'no key yet', expired: false }, { id: 150000008, started: 400, reason: 'expired', expired: true }];
+const index = buildIndex(read, waiting, new Set(['333333333']));
 
-assert.deepEqual(searchPlayers(people, ''), [], 'an empty box lists nobody');
-assert.deepEqual(searchPlayers(people, '   '), []);
-assert.deepEqual(searchPlayers(people, 'a'), [], 'one letter is too little');
-assert.deepEqual(names(searchPlayers(people, 'al')), ['Alpha', 'alpine'], 'names match from the start, any case');
-assert.deepEqual(searchPlayers(people, 'pha'), [], 'not from the middle');
-assert.deepEqual(names(searchPlayers(people, '狮子')), ['狮子座']);
-assert.deepEqual(searchPlayers(people, 'al', 1).length, 1, 'the limit holds');
-assert.deepEqual(searchPlayers(people, '333333333'), [{ account_id: 333333333, name: 'Beta' }], 'an account id finds one person');
-assert.deepEqual(searchPlayers(people, '999999999'), [], 'an unknown id finds nobody');
+assert.deepEqual(suggest(index, ''), [], 'an empty box finds nothing');
+assert.deepEqual(suggest(index, 'Ann'), [], 'names are not searched');
+assert.deepEqual(suggest(index, '15'), [], 'too few digits');
+assert.deepEqual(suggest(index, '1500').filter(r => r.type === 'match').map(r => r.id), ['150000002', '150000001', '150000009', '150000008'], 'a match id prefix finds matches newest first, then the waiting ones');
+assert.equal(suggest(index, '150000002')[0].win, 2);
+assert.equal(suggest(index, '150000009')[0].status, 'waiting');
+assert.equal(suggest(index, '150000008')[0].status, 'expired');
+assert.equal(suggest(index, '160000003')[0].status, 'old', 'a match whose replay is gone is marked old');
+assert.deepEqual(suggest(index, '170000004'), [], 'a match without a card cannot be shown');
+
+const player = suggest(index, '111111111').find(r => r.type === 'player');
+assert.equal(player.games, 3);
+assert.equal(player.wins, 2, 'won with side 1 in matches 1 and 3');
+assert.equal(player.name, 'Ann3', 'the newest name wins');
+assert.deepEqual(player.top[0], ['A', 2], 'most played hero first');
+assert.deepEqual(suggest(index, 'https://steamcommunity.com/profiles/76561198071467169').find(r => r.type === 'player'), undefined, 'a profile link of someone we do not have finds nobody');
 assert.equal(accountIdFrom('https://steamcommunity.com/profiles/76561198071467169'), '111201441');
 assert.equal(accountIdFrom('76561198071467169'), '111201441');
 assert.equal(accountIdFrom('Alpha'), '');
-assert.deepEqual(Object.keys(searchPlayers(people, 'be')[0]).sort(), ['account_id', 'name'], 'only the id and the name leave');
-console.log('player search works');
+assert.deepEqual(suggest(index, '333333333'), [], 'a hidden player cannot be found');
+assert.equal(index.players.has('333333333'), false);
+assert.deepEqual(Object.keys(suggest(index, '111111111')[0]).sort(), ['games', 'id', 'last', 'name', 'top', 'type', 'wins']);
+console.log('search works');

@@ -1,21 +1,55 @@
-// The player box: type a name, an account id or a Steam profile link and matching players are suggested as you type.
-// The server only ever answers a search, it never sends the whole list.
-import { h } from './core.js';
+// The search box. Type a match id (or its first digits), or a player's Steam id or Steam profile link.
+// Results say what they are: a match shows its date, length, result and heroes, a player shows their record.
+// Names are not searched, and the server only ever answers a search, it never sends a list.
+import { h, face, heroArt } from './core.js';
+import { STATUS, ago, dateOf, minutes, result, sidesOf } from './format.js';
 
-/** `search(text)` returns [{ account_id, name }]; `onPick(item)` gets one of them, or null when the box was emptied (everyone). */
+const steamLink = text => /steamcommunity\.com\//i.test(text);
+
+function describe(item) {
+    if (item.type === 'player') {
+        const [hero] = item.top[0] || [];
+        const record = `${item.games} ${item.games === 1 ? 'match' : 'matches'}, ${Math.round(item.wins / item.games * 100)}% won`;
+        return h('span', { class: 'f-row' },
+            hero ? h('span', { class: 'f-face' }, face({ teams: {} }, hero)) : h('span', { class: 'f-face' }),
+            h('span', { class: 'f-text' },
+                h('strong', {}, item.name || `Player ${item.id}`, h('em', {}, ' Steam id ', item.id)),
+                h('span', {}, `${record} · last played ${ago(item.last)}`, item.top.length ? ` · plays ${item.top.map(([name]) => name).join(', ')}` : '')),
+            h('span', { class: 'f-kind' }, 'Player'));
+    }
+    const status = STATUS[item.status];
+    const card = item.h ? { h: item.h, k: item.k, win: item.win } : null;
+    const sides = card && sidesOf(card);
+    return h('span', { class: 'f-row' },
+        h('span', { class: 'f-face' }, card && card.win ? face(sides, card.h[card.win - 1][0]) : h('span')),
+        h('span', { class: 'f-text' },
+            h('strong', {}, `Match No. ${item.id}`),
+            h('span', {}, [item.started ? dateOf(item.started) : 'date unknown', card ? minutes(item.dur) : '', card ? result(card) : item.reason].filter(Boolean).join(' · ')),
+            card && h('span', { class: 'f-heroes' }, ...card.h[0].map(x => face(sides, x)), h('i', {}, 'against'), ...card.h[1].map(x => face(sides, x)))),
+        status ? h('span', { class: 'f-kind f-chip', title: status[1] }, status[0]) : h('span', { class: 'f-kind' }, 'Match'));
+}
+
+/** `search(text)` returns results; `onPick(item)` gets the one chosen. */
 export function finder(input, list, { search, onPick }) {
     let items = [], active = -1, timer = 0, ticket = 0;
     const close = () => { list.hidden = true; active = -1; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
     const mark = index => {
         active = index;
         [...list.children].forEach((li, i) => li.setAttribute('aria-selected', String(i === index)));
-        if (index >= 0) input.setAttribute('aria-activedescendant', `finder-${index}`); else input.removeAttribute('aria-activedescendant');
+        if (index >= 0) input.setAttribute('aria-activedescendant', list.children[index].id); else input.removeAttribute('aria-activedescendant');
     };
-    const pick = item => { input.value = item.name; close(); onPick(item); };
-    const paint = note => {
+    const pick = item => { close(); input.value = ''; onPick(item); };
+    const note = text => {
+        if (steamLink(text) && /\/id\//i.test(text)) return 'A profile name link cannot be read. Open the profile and use the link with a long number, steamcommunity.com/profiles/...';
+        if (/^\d{1,3}$/.test(text)) return 'Keep typing: a match id has nine digits';
+        if (/^\d+$/.test(text) || steamLink(text)) return 'Nothing stored for that yet. Matches and players appear once their replays are collected';
+        return 'Paste a match id, a Steam id or a Steam profile link. Names are not searched';
+    };
+    const paint = text => {
+        const id = n => `${list.id}-${n}`;
         list.replaceChildren(...(items.length
-            ? items.map((item, i) => h('li', { id: `finder-${i}`, role: 'option', 'aria-selected': 'false', onmousedown: event => { event.preventDefault(); pick(item); } }, item.name))
-            : [h('li', { class: 'finder-note', role: 'presentation' }, note)]));
+            ? items.map((item, i) => h('li', { id: id(i), role: 'option', 'aria-selected': 'false', onmousedown: event => { event.preventDefault(); pick(item); } }, describe(item)))
+            : [h('li', { class: 'finder-note', role: 'presentation' }, note(text))]));
         list.hidden = false;
         input.setAttribute('aria-expanded', 'true');
     };
@@ -29,7 +63,8 @@ export function finder(input, list, { search, onPick }) {
             try { found = await search(text); } catch { return; }
             if (mine !== ticket) return;                   // a newer search is already on its way
             items = found;
-            paint(text.length < 2 ? 'Keep typing' : /^\d{5,}$/.test(text) || /steamcommunity/i.test(text) ? 'Not followed yet' : 'No one by that name yet');
+            paint(text);
+            if (items.length === 1) mark(0);
         }, 150);
     });
     input.addEventListener('keydown', event => {
@@ -41,8 +76,6 @@ export function finder(input, list, { search, onPick }) {
             if (!list.hidden && items.length) { event.preventDefault(); pick(items[Math.max(0, active)]); }
         } else if (event.key === 'Escape') close();
     });
-    // the clear button of a search box, or leaving it empty: back to everyone
-    input.addEventListener('search', () => { if (!input.value.trim()) { close(); onPick(null); } });
-    input.addEventListener('change', () => { if (!input.value.trim()) onPick(null); });
-    input.addEventListener('blur', () => setTimeout(close, 120));
+    input.addEventListener('focus', () => { if (input.value.trim() && items.length) { paint(input.value.trim()); list.hidden = false; } });
+    input.addEventListener('blur', () => setTimeout(close, 150));
 }

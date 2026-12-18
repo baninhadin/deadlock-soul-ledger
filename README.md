@@ -83,7 +83,9 @@ Open `/admin` on the same PC, choose a password the first time, and add players 
 Check everything with `node replay/check.mjs`.
 
 ## Privacy
-Visitors never receive a list of players: the Player box only answers a search (a name from its first letters, an account id, or a Steam profile link), the friends page is only served to the PC running the site, and the text search engines see names nobody.
+The site has a front desk with one search box. It takes a match id (or its first digits), a Steam id, a Steam profile link or an account id. Names are not searched, so nobody can be found by guessing. A match result shows its date, length, result and both teams, with a label for matches that are still waiting for a key or have expired. A player result shows their record and favourite heroes and opens their file, where every match they are in is listed and can be filtered by result or hero.
+
+Visitors never receive a list of players, the friends page is only served to the PC running the site, and the text search engines see names nobody.
 
 To leave someone out of the site: `node replay/hide.mjs <account id or Steam profile link>` (add `--undo` to show them again, `--list` to see who is hidden). They disappear from the search, their name is masked inside every match, and matches are no longer listed for them. The site notices within about 15 seconds. The footer links to a "Remove my data" issue for anyone who asks.
 
