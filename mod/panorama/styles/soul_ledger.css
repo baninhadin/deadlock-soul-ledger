@@ -1,0 +1,17 @@
+#SoulLedger { horizontal-align: left; vertical-align: center; margin-left: 16px; z-index: 500; width: fit-children; height: fit-children; }
+.SoulLedger { flow-children: down; width: fit-children; height: fit-children; padding: 10px; background-color: #14161aee; border: 1px solid #3a3f4a; }
+.bar { flow-children: right; width: fit-children; height: fit-children; margin-bottom: 8px; }
+.title { font-size: 18px; color: #ffffff; margin-right: 16px; vertical-align: center; }
+.bar Button { padding: 3px 12px; margin-right: 4px; border: 1px solid #3a3f4a; }
+.bar Button:hover { background-color: #3a3f4a; }
+.bar Button.on { background-color: #5a6070; }
+.bar Button Label { font-size: 15px; color: #ffffff; }
+.grid { flow-children: down; width: fit-children; height: fit-children; margin-bottom: 10px; }
+.row { flow-children: right; width: fit-children; height: fit-children; border-bottom: 1px solid #2b2f38; }
+.cell { width: 52px; font-size: 13px; color: #dcdfe5; text-align: right; padding: 2px 3px; text-overflow: shrink; white-space: nowrap; }
+.cell.name { width: 90px; text-align: left; }
+.cell.total { width: 62px; color: #ffffff; font-weight: bold; }
+.cell.us { color: #6fb7e8; }
+.cell.them { color: #eba45b; }
+.cell.dim { color: #7c818c; }
+.note { font-size: 12px; color: #8e949f; }

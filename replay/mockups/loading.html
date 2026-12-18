@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loading animation concepts</title>
+<style>
+:root { --paper: #f1e6c8; --lit: #fbf4de; --ink: #17120c; --red: #b8501a; --blue: #1f4e8c; --hair: #17120c33; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.4 Georgia, serif; padding: 24px 16px 60px; }
+h1 { text-align: center; font-size: 30px; margin: 0 0 4px; } .lead { text-align: center; opacity: .75; margin: 0 0 24px; }
+.grid { display: grid; gap: 22px; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); max-width: 78rem; margin: 0 auto; }
+.concept { background: var(--lit); border: 2px solid var(--ink); padding: 14px 16px 18px; display: grid; gap: 10px; align-content: start; }
+.concept h2 { margin: 0; font-size: 15px; letter-spacing: .1em; text-transform: uppercase; }
+.concept p { margin: 0; font-size: 14px; opacity: .8; }
+.stage { border: 1.5px solid var(--ink); background: var(--paper); height: 300px; position: relative; overflow: hidden; display: grid; place-items: center; }
+.cap { font: 600 13px/1 "Arial Narrow", Arial, sans-serif; letter-spacing: .14em; text-transform: uppercase; text-align: center; min-height: 16px; }
+
+/* A: the press. Rollers turn, a sheet slides out and ink fills the lines */
+.press { width: 78%; display: grid; gap: 0; justify-items: center; }
+.rollers { display: flex; gap: 10px; }
+.roller { width: 54px; height: 54px; border-radius: 50%; background: repeating-conic-gradient(var(--ink) 0 18deg, #4a3f30 18deg 36deg); animation: spin 1.4s linear infinite; border: 3px solid var(--ink); }
+.roller:nth-child(2) { animation-direction: reverse; }
+.slot { width: 150px; height: 8px; background: var(--ink); margin-top: -4px; }
+.sheet { width: 130px; background: var(--lit); border: 1.5px solid var(--ink); padding: 10px 10px 4px; display: grid; gap: 7px; transform-origin: top; animation: feed 3.2s cubic-bezier(.3, .7, .3, 1) infinite; height: 0; overflow: hidden; }
+.sheet i { display: block; height: 7px; background: linear-gradient(90deg, var(--ink) 0 var(--w, 70%), transparent 0); background-size: 100% 100%; opacity: .85; }
+.sheet i.big { height: 16px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes feed { 0% { height: 0; } 55%, 85% { height: 150px; } 100% { height: 150px; opacity: 0; } }
+
+/* B: the stamp. A drum rolls, a seal presses down and lifts */
+.seal { position: relative; width: 190px; height: 190px; }
+.ring { position: absolute; inset: 0; border: 5px double var(--red); border-radius: 50%; animation: stamp 2.4s cubic-bezier(.2, 1.4, .4, 1) infinite; display: grid; place-items: center; color: var(--red); text-align: center; font: 900 21px/1.05 Georgia, serif; text-transform: uppercase; letter-spacing: .04em; }
+.ring small { display: block; font: 700 11px/1 Arial, sans-serif; letter-spacing: .3em; margin-top: 6px; }
+.dots { position: absolute; inset: -16px; border-radius: 50%; border: 3px dotted var(--ink); opacity: .35; animation: spin 9s linear infinite; }
+@keyframes stamp { 0% { transform: scale(2.6) rotate(-14deg); opacity: 0; } 22% { transform: scale(1) rotate(-6deg); opacity: 1; } 78% { transform: scale(1) rotate(-6deg); opacity: 1; } 100% { transform: scale(1.06) rotate(-6deg); opacity: 0; } }
+.tape { position: absolute; left: 0; right: 0; bottom: 0; background: var(--ink); color: #f1e6c8; overflow: hidden; white-space: nowrap; font: 600 12px/1 Arial, sans-serif; letter-spacing: .12em; text-transform: uppercase; }
+.tape div { display: inline-block; padding: 9px 0; animation: tape 12s linear infinite; } .tape span { padding: 0 22px; }
+@keyframes tape { to { transform: translateX(-50%); } }
+
+/* C: the skeleton. The real front page layout, drawn in ink wash while the data arrives */
+.skeleton { width: 88%; display: grid; gap: 10px; }
+.bar { background: linear-gradient(100deg, #17120c14 30%, #17120c33 50%, #17120c14 70%) 0 0 / 220% 100%; animation: wash 1.5s ease-in-out infinite; height: 10px; }
+.bar.head { height: 30px; } .bar.rule { height: 3px; background: var(--ink); animation: none; opacity: .8; }
+.row3 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; } .row3 .bar { height: 56px; }
+.cols { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; } .cols > div { display: grid; gap: 7px; align-content: start; }
+@keyframes wash { to { background-position: -120% 0; } }
+.type { font: 600 13px/1 "Arial Narrow", Arial, sans-serif; letter-spacing: .14em; text-transform: uppercase; display: inline-block; border-right: 2px solid var(--ink); white-space: nowrap; overflow: hidden; width: 0; animation: typing 7.2s steps(1) infinite, blink .7s step-end infinite; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } .sheet { height: 150px; } .ring { opacity: 1; transform: rotate(-6deg); } .type { width: auto; border: 0; } }
+</style>
+</head>
+<body>
+<h1>The presses are rolling</h1>
+<p class="lead">Three ways the loading screen could look. All three hold the same space as the real page, so nothing jumps when the match arrives.</p>
+<div class="grid">
+  <section class="concept">
+    <h2>A. The press</h2>
+    <div class="stage" role="img" aria-label="A printing press feeding out a newspaper page">
+      <div class="press">
+        <div class="rollers"><div class="roller"></div><div class="roller"></div></div>
+        <div class="slot"></div>
+        <div class="sheet"><i class="big" style="--w:92%"></i><i style="--w:100%"></i><i style="--w:78%"></i><i style="--w:96%"></i><i style="--w:60%"></i><i style="--w:88%"></i><i style="--w:70%"></i></div>
+      </div>
+    </div>
+    <div class="cap">Setting the type</div>
+    <p>Two rollers turn and a page slides out of the press line by line. Best when you want the loading screen to feel like part of the world.</p>
+  </section>
+
+  <section class="concept">
+    <h2>B. The stamp</h2>
+    <div class="stage" role="img" aria-label="A red seal stamping the words Hot off the press">
+      <div class="seal"><div class="dots"></div><div class="ring"><span>Hot off<br>the press<small>EXTRA EXTRA</small></span></div></div>
+      <div class="tape" aria-hidden="true"><div><span>Souls tallied</span><span>Bags counted</span><span>Fights verified</span><span>Obituaries drafted</span><span>Souls tallied</span><span>Bags counted</span><span>Fights verified</span><span>Obituaries drafted</span></div></div>
+    </div>
+    <div class="cap">Stop the presses</div>
+    <p>A red seal slams down on repeat over a rolling news ticker. Loud and fun, with the most personality.</p>
+  </section>
+
+  <section class="concept">
+    <h2>C. The proof sheet</h2>
+    <div class="stage" role="img" aria-label="A grey outline of the front page filling in">
+      <div class="skeleton">
+        <div class="bar head" style="width:78%"></div><div class="bar rule"></div>
+        <div class="row3"><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div></div>
+        <div class="cols"><div><div class="bar"></div><div class="bar" style="width:92%"></div><div class="bar" style="width:84%"></div><div class="bar" style="width:96%"></div></div><div><div class="bar"></div><div class="bar" style="width:70%"></div><div class="bar" style="width:86%"></div></div></div>
+      </div>
+    </div>
+    <div class="cap"><span class="type" id="type"></span></div>
+    <p>A ghost of the real front page shimmers in ink wash while a typewriter line cycles through newsroom phrases. Quietest, and the closest match to how the page will look.</p>
+  </section>
+</div>
+<script>
+// the typewriter caption in concept C: types one phrase, holds, moves to the next
+const phrases = ['Setting the type', 'Inking the plates', 'Counting the souls', 'Hot off the press'];
+const node = document.getElementById('type');
+let p = 0, c = 0, hold = 0;
+setInterval(() => {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { node.textContent = phrases[0]; node.style.animation = 'none'; return; }
+  const text = phrases[p];
+  if (c < text.length) node.textContent = text.slice(0, ++c);
+  else if (++hold > 14) { hold = 0; c = 0; p = (p + 1) % phrases.length; }
+}, 90);
+node.style.cssText = 'width:auto;animation:blink .7s step-end infinite';
+</script>
+</body>
+</html>

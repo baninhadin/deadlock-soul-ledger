@@ -1,0 +1,12 @@
+<root>
+	<styles>
+		<include src="s2r://panorama/styles/hud_data_feed.vcss" />
+	</styles>
+	<scripts>
+		<include src="s2r://panorama/scripts/soul_core.vjs_c" />
+		<include src="s2r://panorama/scripts/soul_ledger.vjs_c" />
+	</scripts>
+	<HudDataFeed class="DataFeed" hittest="false" hittestchildren="false">
+		<Panel id="EventFeed" />
+	</HudDataFeed>
+</root>

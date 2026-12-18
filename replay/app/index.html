@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Soul Ledger: who gave souls to whom in Deadlock</title>
+<meta name="description" content="Past-match reports for Deadlock told like a 1920s newspaper: who donated souls to whom through kills and soul bags, fights, deaths, builds, objectives and the map.">
+<meta name="theme-color" content="#17120c">
+<meta name="color-scheme" content="light dark">
+<link rel="canonical" href="https://deadlock.tole.lol/">
+<link rel="icon" href="/app/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/app/icon-48.png" sizes="48x48" type="image/png">
+<link rel="apple-touch-icon" href="/app/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="The Soul Ledger">
+<meta property="og:title" content="The Soul Ledger: who gave souls to whom in Deadlock">
+<meta property="og:description" content="Past-match reports for Deadlock told like a 1920s newspaper: souls donated through kills and soul bags, fights, builds and the map.">
+<meta property="og:url" content="https://deadlock.tole.lol/">
+<meta property="og:image" content="https://deadlock.tole.lol/app/icon-512.png">
+<meta name="twitter:card" content="summary">
+<link rel="stylesheet" href="/app/gazette.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"The Soul Ledger","url":"https://deadlock.tole.lol/","applicationCategory":"GameApplication","description":"Past-match reports for Deadlock: who donated souls to whom."}</script>
+</head>
+<body>
+<div class="tape" aria-hidden="true"><div id="tape"></div></div>
+<header id="masthead">
+  <div class="title"><h1>The Soul Ledger</h1></div>
+  <div class="dateline">
+    <span id="edition">Late edition</span>
+    <label>Player <select id="who"></select></label>
+    <label>Match No. <select id="match"></select></label>
+    <span class="optional">Price: one soul</span>
+    <button type="button" id="theme">Night edition</button>
+  </div>
+  <div id="score"></div>
+  <div id="heroes" role="radiogroup" aria-label="Focused hero"></div>
+</header>
+<nav id="nav" aria-label="Sections"><button type="button" aria-pressed="true">Front page</button><button type="button" aria-pressed="false">Your story</button><button type="button" aria-pressed="false">Follow the souls</button><button type="button" aria-pressed="false">Money trail</button><button type="button" aria-pressed="false">Obituaries</button><button type="button" aria-pressed="false">War report</button><button type="button" aria-pressed="false">Box score</button><button type="button" aria-pressed="false">Ballistics</button><button type="button" aria-pressed="false">Underworld</button><button type="button" aria-pressed="false">Finance</button><button type="button" aria-pressed="false">Streets</button><button type="button" aria-pressed="false">Shopping</button><button type="button" aria-pressed="false">Crime map</button></nav>
+<main id="view" tabindex="-1"><!--ssr--><noscript><p>The Soul Ledger needs JavaScript to draw its match reports.</p></noscript></main>
+<div id="tip" role="tooltip" hidden></div>
+<script type="module" src="/app/app.js"></script>
+</body>
+</html>

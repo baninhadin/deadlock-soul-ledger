@@ -1,0 +1,6 @@
+tunnel: YOUR-TUNNEL-ID
+credentials-file: C:\Users\YOU\.cloudflared\YOUR-TUNNEL-ID.json
+ingress:
+  - hostname: your.domain.example
+    service: http://127.0.0.1:8126
+  - service: http_status:404

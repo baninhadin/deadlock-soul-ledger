@@ -1,0 +1,24 @@
+﻿# environments and dependencies
+.venv/
+node_modules/
+__pycache__/
+
+# the 5 GB modding SDK and everything generated from the game
+csdk/
+probe/
+out/
+replay/app/img/
+*.vpk
+*.dem
+*.dem.*
+
+# private: friend list and a scratch file with match ids
+players.json
+last_match.txt
+
+# build output
+replay/dist/
+
+# design mockups (built from the game art)
+replay/app/mockups/
+tunnel.yml

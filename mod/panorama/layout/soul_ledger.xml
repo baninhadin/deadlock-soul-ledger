@@ -1,0 +1,17 @@
+<root>
+	<styles>
+		<include src="s2r://panorama/styles/soul_ledger.vcss_c" />
+	</styles>
+	<Panel class="SoulLedger" hittest="true">
+		<Panel class="bar">
+			<Label class="title" text="Soul Ledger" />
+			<Button id="ShowAll"><Label text="All" /></Button>
+			<Button id="ShowKills"><Label text="Kills" /></Button>
+			<Button id="ShowBags"><Label text="Bags" /></Button>
+			<Button id="Pin"><Label text="Pin" /></Button>
+		</Panel>
+		<Panel id="Matrix" class="grid" />
+		<Panel id="Totals" class="grid" />
+		<Label class="note" text="Bag owners are guessed. Assist shares are not counted." />
+	</Panel>
+</root>

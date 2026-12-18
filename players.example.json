@@ -1,0 +1,9 @@
+﻿[
+  { "account_id": 111111111, "name": "you" },
+  { "account_id": 222222222, "name": "friend-1" },
+  { "account_id": 333333333, "name": "friend-2" },
+  { "account_id": 444444444, "name": "friend-3" },
+  { "account_id": 555555555, "name": "friend-4" },
+  { "account_id": 666666666, "name": "friend-5" }
+]
+

@@ -1,0 +1,7 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="The Soul Ledger">
+  <rect width="512" height="512" rx="96" fill="#17120c"/>
+  <rect x="28" y="28" width="456" height="456" rx="72" fill="none" stroke="#f1e6c8" stroke-opacity=".35" stroke-width="6"/>
+  <path d="M256 70c10 62 86 104 86 196a86 86 0 0 1-172 0c0-44 24-66 42-100 6 22 20 36 36 40-8-52-4-96 8-136z" fill="#f1e6c8"/>
+  <path d="M256 214c4 30 36 48 36 84a36 36 0 0 1-72 0c0-22 12-34 22-52 4 12 10 18 18 20-4-22-4-38-4-52z" fill="#b8501a"/>
+  <g stroke="#f1e6c8" stroke-width="12" stroke-linecap="round"><path d="M120 400h272"/><path d="M168 434h176" stroke-opacity=".6"/></g>
+</svg>

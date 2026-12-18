@@ -1,0 +1,74 @@
+# Soul Ledger
+
+Deadlock match analysis built from the replay itself: who gave souls to whom, every fight, every ability and item, damage by source, stacks, and a 1920s-newspaper viewer for it all. Statlocker-style stats, but read from the full replay rather than the post-match summary.
+
+Not affiliated with or endorsed by Valve. Deadlock and its art belong to Valve; this repo contains none of it.
+
+## How a match gets in
+A match needs its replay, and a replay needs a key (a "salt") from Valve. Soul Ledger asks for keys in this order and stops at the first that answers:
+
+1. **deadlock-api's key database.** Community tools collect salts into a shared database; we ask it for each match. Free, no meaningful limit, covers most matches.
+2. **deadlock-api asking Steam for us.** Capped at 3 lookups an hour, spent on the newest matches first.
+3. **A Steam bot of your own** (optional): for your matches only, as a last resort. See below.
+4. **A `.dem` file you already have.** Watch the match in Deadlock and the file lands in `Deadlock/game/citadel/replays`. Soul Ledger notices it and reads it.
+
+With a key, the replay downloads from Valve's CDN (300 to 600 MB), is read once, and is deleted. Valve removes replays after about 30 days, so a match with no key by then is marked expired and cannot be recovered.
+
+## Help the key pool (ingest tutorial)
+Everyone's matches resolve faster when more people feed deadlock-api's database. These are their tools, not ours, so check their README for the current steps. Both are MIT licensed.
+
+**deadlock-api-ingest** runs on your PC next to the game and passes salts it sees to the database.
+- Windows installer, or in PowerShell: `irm https://raw.githubusercontent.com/deadlock-api/deadlock-api-ingest/master/install-windows.ps1 | iex`
+- Linux: `curl -fsSL https://raw.githubusercontent.com/deadlock-api/deadlock-api-ingest/master/install-linux.sh | bash`
+- macOS: `curl -fsSL https://raw.githubusercontent.com/deadlock-api/deadlock-api-ingest/master/install-macos.sh | bash`
+- It starts at login. `deadlock-api-ingest --gui` shows its status.
+- What it reads: Steam's local HTTP cache and, while the game runs, the game's memory (not on macOS). `--no-memory` and `--no-gc` turn those off.
+- What it sends: match ids and salts, plus your Steam account id so your uploads are credited. If Steam game-server requests are on, it also uses your friends' account ids to find their new matches. Your Steam session goes only to Steam.
+
+**public-ingest** is for fetching salts for a list of matches you choose, from your own Steam account.
+- Needs a Steam account that owns Deadlock, and Docker or Rust.
+- `docker run --rm -it --pull always ghcr.io/deadlock-api/public-ingest:latest public-ingest --username STEAM_USERNAME --password STEAM_PASSWORD --match-ids 12345 12346`
+- Per their README, only salts leave your PC. Use a spare account if you are unsure.
+
+Never paste a Steam password into any website, ours included. Neither tool needs one on a web page.
+
+## Running it yourself
+Needs Node 22+, Python 3, and a Deadlock install (for the art).
+
+1. `cd replay && npm install`
+2. Build the art from your own game files (Valve's, never committed): `python replay/assets.py`, `python replay/mapdata.py`, then `python replay/optimize.py`
+3. `npm run build` inside `replay/`
+4. Optional, to put it on the internet: copy `tunnel.example.yml` to `tunnel.yml` and fill it in for your own Cloudflare tunnel (`NO_TUNNEL=1` skips it)
+5. `ledger start` (Windows: `ledger.bat start`), then `ledger install` to start at logon
+
+Other commands: `ledger stop | restart | status | logs [-f] | admin | uninstall`.
+
+Open `/admin` on the same PC, choose a password the first time, and add players with a Steam profile link. Data lives in `out/ledger.db` (SQLite) and `out/matches/`, logs in `out/logs/`.
+
+Check everything with `node replay/check.mjs`.
+
+## Parts
+- `replay/replay.mjs` reads one `.dem` into JSON (deademx parser)
+- `replay/ledger.mjs` is the app: `web.mjs` site, `admin.mjs` control room, `fetcher.mjs` replay collector, `store.mjs` SQLite, `slices.mjs` per-tab data
+- `replay/app/` the viewer (plain JS, built with esbuild)
+- `replay/assets.py`, `mapdata.py`, `optimize.py` build portraits, icons and map art (WebP) from your own install
+- `mod/` an in-game live panel (Panorama)
+
+## Steam bot (optional)
+A spare Steam account asks Deadlock's game server for a player's match list, so new matches show within minutes with their mode (bot and side-mode games are skipped). The bot asks for a replay key only as a last resort, for the owner's matches only, because Steam blocks accounts that ask often.
+- One-time login, in your own terminal: `node replay\gcbot.mjs login` (the token is saved to `out\gcbot.json`, keep it private)
+- Try one match: `node replay\gcbot.mjs ask <matchId>`
+
+## The full extract
+Every replay is read once. The site keeps a small summary plus a full extract in `out/rich/<id>.v4.json.br` (about 5 to 25 MB a match): every useful message at its exact tick (damage, kills, bullets, souls, abilities, items), every field of every hero, player, team and boss once a second, every buff and debuff, and the post-match details. Other people's names and Steam ids are left out. `slices.mjs` cuts small per-tab files from it, served at `/api/match/<id>/<slice>`. The replay itself is deleted after reading, so anything not in the extract is gone.
+
+A match whose replay has expired keeps its old data and is marked deprecated on the site.
+
+## Not in the repo
+`out/` (database, matches, logs), `replay/app/img/` (game art), `csdk/` (modding SDK), `players.json` (your player list, see `players.example.json`), `tunnel.yml` (see `tunnel.example.yml`), `out/gcbot.json` (Steam token).
+
+## Contributing and security
+Run `node replay/check.mjs` before a pull request. Never commit a player list, a Steam token, a Discord webhook or a replay. If you find a way to read another player's private data, open a private security advisory instead of a public issue.
+
+## License
+MIT, see `LICENSE`. Thanks to the deadlock-api project, whose key database makes this practical.

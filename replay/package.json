@@ -1,0 +1,28 @@
+{
+  "name": "replay",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node --disable-warning=ExperimentalWarning ledger.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@deademx/deadlock": "^5.2.0",
+    "deadem": "^4.0.2",
+    "protobufjs": "^8.8.1",
+    "steam-session": "^1.9.4",
+    "steam-user": "^5.3.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "overrides": {
+    "adm-zip": "0.6.1",
+    "protobufjs": "$protobufjs"
+  }
+}
