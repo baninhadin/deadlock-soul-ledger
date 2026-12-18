@@ -604,3 +604,4 @@ a.card .chip { justify-self: start; font: 700 11px var(--head); letter-spacing: 
 #toast { position: fixed; left: 50%; bottom: 22px; z-index: 90; transform: translate(-50%, 20px); max-width: min(560px, 92vw); padding: 10px 16px; background: var(--rule); color: var(--paper-lit); font: 700 14px/1.4 var(--text-face); text-align: center; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
 .chip.st-queued { border-style: dotted; }
+.collecting.still { justify-content: center; margin-bottom: 16px; font-size: 15px; }

@@ -351,7 +351,10 @@ export function createWebHandler({ admin, health, fetcher }) {
             const waiting = l.pending.filter(m => playerId in m.who).map(m => ({ type: 'match', id: m.id, started: m.started, status: /^(expired|replay deleted)/.test(m.pending) ? 'expired' : 'waiting', reason: m.pending }));
             const base = found ? playerOut(found) : { type: 'player', id: playerId, name: '', games: 0, wins: 0, last: 0, top: [] };
             const collecting = tracked && (!tracked.checked_at ? 'history' : waiting.some(m => m.status === 'waiting') ? 'matches' : '');
-            return json({ ...base, tracking: collecting, matches: [...waiting, ...matches].sort((a, b) => b.started - a.started).slice(0, 400) }, CACHE_CONTROL.matches);
+            // which of their matches the fetcher has in its hands right now
+            const now = fetcher?.status?.();
+            const working = collecting && now?.job && waiting.some(m => String(m.id) === String(now.job.id)) ? { id: String(now.job.id), phase: now.phase } : null;
+            return json({ ...base, tracking: collecting, working, matches: [...waiting, ...matches].sort((a, b) => b.started - a.started).slice(0, 400) }, CACHE_CONTROL.matches);
         }
         if (url === '/api/friends') {
             if (!local) return done(404, notFound(url));       // the friends page names every player we follow

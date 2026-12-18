@@ -83,17 +83,27 @@ export function playerPage(p, { go }) {
             stat(`${pct}%`, 'Win rate'),
             stat(ago(p.last), 'Last played', dateOf(p.last)),
             h('div', { class: 'stat top-heroes' }, h('span', {}, 'Most played'), h('div', { class: 'top-list' }, p.top.map(([hero, n]) => h('span', {}, face({ teams: {} }, hero), h('b', {}, hero), h('i', {}, `${n}`)))))),
+        p.tracking ? h('p', { class: 'collecting still', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), progress(p), ' This page checks again by itself.') : '',
         panel('Matches', filters, grid, h('p', { class: 'dim' }, 'Only matches collected so far are listed. New ones appear as their replays arrive.')),
     ];
+}
+
+/** what the fetcher is doing for this player, in one line */
+function progress(p) {
+    if (!p.tracking) return '';
+    const waiting = p.matches.filter(m => m.status === 'waiting').length, ready = p.matches.filter(m => m.h).length;
+    const now = p.working ? `${p.working.phase === 'reading' ? 'Reading' : 'Downloading'} match No. ${p.working.id} now. ` : '';
+    if (p.tracking === 'history') return 'Looking up their match history\u2026';
+    return `${now}${ready} of ${ready + waiting} matches ready, ${waiting} to go.`;
 }
 
 /** a player who was added and has no match read yet: what is being done, and the matches that are waiting */
 function collecting(p, { go }) {
     const waiting = p.matches.filter(m => m.status === 'waiting').length, expired = p.matches.filter(m => m.status === 'expired').length;
-    const line = p.tracking === 'history'
+    const line = progress(p) || (p.tracking === 'history'
         ? 'Looking up their match history\u2026'
         : waiting ? `${waiting} ${waiting === 1 ? 'match is' : 'matches are'} waiting for a replay key. Each one opens here as soon as its replay has been read.`
-            : 'Nothing is waiting. They have no recent matches the site can read.';
+            : 'Nothing is waiting. They have no recent matches the site can read.');
     return [
         heading('Player file', `Player ${p.id}`, `Steam id ${p.id}`),
         panel('Being collected',
