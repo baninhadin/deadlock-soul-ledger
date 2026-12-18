@@ -376,9 +376,11 @@ export function createWebHandler({ admin, health, fetcher }) {
             // looking at an added player keeps their history fresh
             if (tracked?.source === 'visitor' && Date.now() - tracked.requested_at > 3600e3) touchPlayer(tracked.account_id);
             const matches = l.index.matches.filter(m => m.card.p[playerId]).map(m => { const [hero, side, kills, deaths, assists] = m.card.p[playerId]; return { ...matchOut(m), me: { hero, side, kills, deaths, assists }, won: m.card.win === side }; });
-            const waiting = l.pending.filter(m => playerId in m.who).map(m => ({ type: 'match', id: m.id, started: m.started, status: /^(expired|replay deleted)/.test(m.pending) ? 'expired' : 'waiting', reason: m.pending }));
+            // every queued or waiting match this person is in, whoever's history it came from
+            const waiting = pendingMatches().filter(m => m.friends.map(String).includes(playerId)).map(m => ({ ...m, id: m.id, pending: reasonFor(m), who: { [playerId]: [] } })).map(m => ({ type: 'match', id: m.id, started: m.started, status: /^(expired|replay deleted)/.test(m.pending) ? 'expired' : 'waiting', reason: m.pending }));
             const base = found ? playerOut(found) : { type: 'player', id: playerId, name: '', games: 0, wins: 0, last: 0, top: [] };
-            const collecting = tracked && (!tracked.checked_at ? 'history' : waiting.some(m => m.status === 'waiting') ? 'matches' : '');
+            // only someone a visitor added is "being collected"; a person the PC follows just shows what is on file, with the waiting ones marked
+            const collecting = tracked?.source === 'visitor' ? (!tracked.checked_at ? 'history' : waiting.some(m => m.status === 'waiting') ? 'matches' : '') : '';
             // which of their matches the fetcher has in its hands right now
             const now = fetcher?.status?.();
             const working = collecting && now?.job && waiting.some(m => String(m.id) === String(now.job.id)) ? { id: String(now.job.id), phase: now.phase } : null;
