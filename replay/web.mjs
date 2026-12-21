@@ -66,6 +66,7 @@ export const isLocal = request => !request.headers['cf-connecting-ip'] && !reque
 // ---- files and generated bodies in memory, with ETag and compressed copies made once ----
 const memory = new Map();
 const pageCache = new Map();
+const searchCache = new Map();   // typed text -> { at, found }
 async function entry(key, make, type) {
     const { body, stamp, compressed } = make();
     const cached = memory.get(key);
@@ -434,16 +435,25 @@ export function createWebHandler({ admin, health, fetcher }) {
         const json = (body, control = CACHE_CONTROL.none) => done(200, { type: TYPES.json, body: Buffer.from(JSON.stringify(body)) }, control);
         // what was typed in the search box: a match id, or a Steam id. Names are not searched.
         if (url === '/api/search') {
-            let typed = String(target.searchParams.get('q') || '').trim();
-            const custom = vanityFrom(typed);
-            if (custom) { const resolved = await resolveVanity(custom); if (!resolved.id) return json([vanityHint(custom, resolved)]); typed = resolved.id; }
-            const found = suggest(lists().index, typed), account = accountIdFrom(typed);
-            if (account && !found.some(r => r.type === 'player') && !hiddenAccounts().has(account)) {
-                const tracked = listPlayers().some(p => String(p.account_id) === account);
-                found.push(tracked ? { type: 'player', id: account, name: '', games: 0, wins: 0, last: 0, top: [], tracking: true } : { type: 'unknown', id: account });
-            }
-            // say which Steam profile name the result came from, so a stranger with the same name is not taken for someone else
-            if (custom) for (const r of found) if (r.type === 'player' || r.type === 'unknown') r.via = custom;
+            const typed = String(target.searchParams.get('q') || '').trim().slice(0, 140);
+            // the same question within 15 seconds gets the same answer (people retype, and the lists behind it only change every 15 seconds)
+            const key = typed.toLowerCase(), hit = searchCache.get(key);
+            if (hit && Date.now() - hit.at < 15000 && hit.stamp === cachedLists.at) return json(hit.found);   // a changed list (a player added) is a miss
+            const found = await (async () => {
+                let typed = String(target.searchParams.get('q') || '').trim();
+                const custom = vanityFrom(typed);
+                if (custom) { const resolved = await resolveVanity(custom); if (!resolved.id) return [vanityHint(custom, resolved)]; typed = resolved.id; }
+                const found = suggest(lists().index, typed), account = accountIdFrom(typed);
+                if (account && !found.some(r => r.type === 'player') && !hiddenAccounts().has(account)) {
+                    const tracked = listPlayers().some(p => String(p.account_id) === account);
+                    found.push(tracked ? { type: 'player', id: account, name: '', games: 0, wins: 0, last: 0, top: [], tracking: true } : { type: 'unknown', id: account });
+                }
+                // say which Steam profile name the result came from, so a stranger with the same name is not taken for someone else
+                if (custom) for (const r of found) if (r.type === 'player' || r.type === 'unknown') r.via = custom;
+                return found;
+            })();
+            searchCache.set(key, { at: Date.now(), stamp: cachedLists.at, found });
+            if (searchCache.size > 300) searchCache.delete(searchCache.keys().next().value);
             return json(found);
         }
         // the front desk: the newest editions and how many matches are in each state

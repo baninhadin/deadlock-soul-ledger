@@ -68,25 +68,68 @@ export function landingPage(data, { go, search, pick }) {
     ];
 }
 
+const SORTS = [['new', 'Newest'], ['kills', 'Most kills'], ['souls', 'Most souls'], ['long', 'Longest']];
+const PAGE = 24;
+
+/** the player's form (last ten results) and one row per hero played, from the history of every match, read or not */
+function formPanel(p) {
+    const mine = p.matches.filter(m => m.me && m.won !== undefined);
+    if (mine.length < 3) return '';
+    const last = mine.slice(0, 10);
+    const rows = new Map();
+    for (const m of mine) {
+        const r = rows.get(m.me.hero) || { hero: m.me.hero, games: 0, wins: 0, k: 0, d: 0, a: 0, spm: 0, timed: 0 };
+        r.games++; r.wins += m.won ? 1 : 0; r.k += m.me.kills; r.d += m.me.deaths; r.a += m.me.assists;
+        if (m.me.net && m.dur > 300) { r.spm += m.me.net / (m.dur / 60); r.timed++; }
+        rows.set(m.me.hero, r);
+    }
+    const heroes = [...rows.values()].sort((x, y) => y.games - x.games || y.wins - x.wins);
+    const avg = (n, games) => (n / games).toFixed(1);
+    const row = r => h('tr', {}, h('th', { scope: 'row' }, h('span', { class: 'hero-cell' }, face({ teams: {} }, r.hero), r.hero)), h('td', {}, r.games),
+        h('td', { class: r.wins / r.games >= .5 ? 'good' : 'bad' }, `${Math.round(r.wins / r.games * 100)}%`),
+        h('td', {}, `${avg(r.k, r.games)} / ${avg(r.d, r.games)} / ${avg(r.a, r.games)}`), h('td', {}, ((r.k + r.a) / Math.max(1, r.d)).toFixed(2)),
+        h('td', {}, r.timed ? Math.round(r.spm / r.timed).toLocaleString('en-US') : '\u2013'));
+    const table = shown => h('table', { class: 'hero-table' },
+        h('thead', {}, h('tr', {}, ['Hero', 'Games', 'Won', 'Average K / D / A', 'KDA', 'Souls a minute'].map(x => h('th', { scope: 'col' }, x)))),
+        h('tbody', {}, shown.map(row)));
+    return panel('Form and heroes',
+        h('div', { class: 'form-line' }, h('span', { class: 'dim' }, `Last ${last.length}, newest first`),
+            h('span', { class: 'form-strip', role: 'img', 'aria-label': last.map(m => m.won ? 'won' : 'lost').join(', ') },
+                last.map(m => h('i', { class: m.won ? 'w' : 'l', title: `${m.me.hero}, ${m.me.kills} / ${m.me.deaths} / ${m.me.assists}, ${m.won ? 'won' : 'lost'}` }, m.won ? 'W' : 'L')))),
+        table(heroes.slice(0, 6)),
+        heroes.length > 6 ? h('details', {}, h('summary', {}, `All ${heroes.length} heroes`), table(heroes.slice(6))) : '',
+        h('p', { class: 'dim' }, 'Counted from every match in the last 30 days, including the ones not opened yet. Souls a minute is net worth at the end over the match length.'));
+}
+
 export function playerPage(p, ctx) {
     const { go, unlock } = ctx;
-    const state = { result: 'all', stage: 'all', hero: '' };
+    const state = { result: 'all', stage: 'all', hero: '', sort: 'new', limit: PAGE };
     const grid = h('div', { class: 'cards' });
     const filters = h('div', { class: 'chips filters', role: 'group', 'aria-label': 'Filter matches' });
+    const more = h('p', { class: 'more-row' });
     const inProgress = new Set(['keying', 'fresh', 'queued', 'working', 'waiting']);
     const heroesIn = [...new Set(p.matches.filter(m => m.me).map(m => m.me.hero))];
+    const order = {
+        new: () => 0, kills: (a, b) => (b.me?.kills ?? -1) - (a.me?.kills ?? -1), souls: (a, b) => (b.me?.net ?? -1) - (a.me?.net ?? -1), long: (a, b) => (b.dur || 0) - (a.dur || 0),
+    };
     const shown = () => p.matches.filter(m => (state.result === 'all' || !m.me || (state.result === 'won') === m.won)
         && (state.stage === 'all' || (state.stage === 'ready' ? !!m.h : state.stage === 'locked' ? m.status === 'locked' : inProgress.has(m.status)))
-        && (!state.hero || m.me?.hero === state.hero));
+        && (!state.hero || m.me?.hero === state.hero)).sort(order[state.sort]);
     const paint = () => {
-        grid.replaceChildren(...shown().map(m => matchCard(m, { go, player: p.id, unlock })));
-        const pill = (group, key, label) => h('button', { type: 'button', 'aria-pressed': String(state[group] === key), onclick: () => { state[group] = key; paint(); } }, label);
+        const all = shown();
+        grid.replaceChildren(...all.slice(0, state.limit).map(m => matchCard(m, { go, player: p.id, unlock })));
+        more.replaceChildren(...(all.length > state.limit
+            ? [h('button', { type: 'button', onclick: () => { state.limit += PAGE; paint(); } }, `Show ${Math.min(PAGE, all.length - state.limit)} more`), h('span', { class: 'dim' }, `${state.limit} of ${all.length} shown`)]
+            : all.length ? [h('span', { class: 'dim' }, `${all.length} ${all.length === 1 ? 'match' : 'matches'}`)] : [h('span', { class: 'dim' }, 'No match fits these filters.')]));
+        const pill = (group, key, label) => h('button', { type: 'button', 'aria-pressed': String(state[group] === key), onclick: () => { state[group] = key; state.limit = PAGE; paint(); } }, label);
         filters.replaceChildren(
             pill('stage', 'all', 'All'), pill('stage', 'ready', 'Ready'), pill('stage', 'progress', 'In progress'), ...(p.locked ? [pill('stage', 'locked', 'Locked')] : []),
             h('span', { class: 'filter-gap' }),
             pill('result', 'all', 'Any result'), pill('result', 'won', 'Won'), pill('result', 'lost', 'Lost'),
             h('span', { class: 'filter-gap' }),
-            ...heroesIn.slice(0, 10).map(hero => h('button', { type: 'button', 'aria-pressed': String(state.hero === hero), onclick: () => { state.hero = state.hero === hero ? '' : hero; paint(); } }, hero)));
+            h('span', { class: 'dim sort-label' }, 'Sort'), ...SORTS.map(([key, label]) => pill('sort', key, label)),
+            h('span', { class: 'filter-gap' }),
+            ...heroesIn.slice(0, 10).map(hero => h('button', { type: 'button', 'aria-pressed': String(state.hero === hero), onclick: () => { state.hero = state.hero === hero ? '' : hero; state.limit = PAGE; paint(); } }, hero)));
     };
     paint();
     // the record: the last 30 days from the player's own history when there is one, else what has been read
@@ -101,23 +144,26 @@ export function playerPage(p, ctx) {
             stat(ago(r.last), 'Last played', dateOf(r.last)),
             h('div', { class: 'stat top-heroes' }, h('span', {}, 'Most played'), h('div', { class: 'top-list' }, r.top.map(([hero, n]) => h('span', {}, face({ teams: {} }, hero), h('b', {}, hero), h('i', {}, `${n}`)))))) : '',
         p.visitor ? queuePanel(p, ready, unlock) : '',
-        panel('Matches', filters, p.matches.length ? grid : h('p', { class: 'dim' }, 'No recent matches. Valve keeps replays for about 30 days.'),
-            h('p', { class: 'dim' }, 'Locked matches are known from the player\u2019s history. Unlocking one puts it in the queue, and it opens here when its replay has been read.')),
+        formPanel(p),
+        panel('Matches', filters, p.matches.length ? grid : h('p', { class: 'dim' }, 'No recent matches. Valve keeps replays for about 30 days.'), more,
+            p.locked ? h('p', { class: 'dim' }, 'Locked matches are known from the player\u2019s history. Unlocking one puts it in the queue, and it opens here when its replay has been read.') : ''),
     ];
 }
 
-/** the two queues, in plain view: what is looking for a key, what has a key and waits to download, and what is being read now */
+/** the two queues, in plain view while something is happening; one quiet line when everything is done */
 function queuePanel(p, ready, unlock) {
     const { keys, downloads } = p.queues, busy = p.tracking === 'matches' || p.tracking === 'history';
+    const unlockRow = p.locked ? h('div', { class: 'unlock-row' },
+        h('button', { type: 'button', class: 'unlock big', disabled: !p.canUnlock, onclick: () => unlock(p.id, { count: 12 }) }, p.canUnlock ? `Unlock the next ${Math.min(12, p.canUnlock)}` : 'Unlock limit reached'),
+        h('span', { class: 'dim' }, `${p.locked} locked. A player can have 60 matches unlocked in all.`)) : '';
+    if (!busy && !p.working && !keys && !downloads) return panel(null, h('p', { class: 'collecting still', role: 'status' }, `All caught up. ${ready} ${ready === 1 ? 'match is' : 'matches are'} ready.`), unlockRow);
     const now = p.working ? `${p.working.phase === 'reading' ? 'Reading' : 'Downloading'} match No. ${p.working.id} now` : busy ? 'Waiting for the next turn' : 'Nothing in progress';
     return panel('Collecting', h('div', { class: 'queues' },
         h('div', { class: 'queue' }, h('b', {}, p.tracking === 'history' ? '\u2026' : keys), h('span', {}, 'Looking for a key'), h('i', {}, 'Asked for the replay key. New matches can take a few minutes to appear')),
         h('div', { class: 'queue' }, h('b', {}, p.tracking === 'history' ? '\u2026' : downloads), h('span', {}, 'In the download queue'), h('i', {}, 'Key found, waiting for a turn. One at a time, the site\u2019s own players first')),
         h('div', { class: 'queue' }, h('b', {}, ready), h('span', {}, 'Ready'), h('i', {}, 'Fully read. Open them below'))),
         h('p', { class: 'collecting still', role: 'status' }, busy ? h('span', { class: 'spinner', 'aria-hidden': 'true' }) : '', now + (busy ? '. This page checks again by itself.' : '.')),
-        p.locked ? h('div', { class: 'unlock-row' },
-            h('button', { type: 'button', class: 'unlock big', disabled: !p.canUnlock, onclick: () => unlock(p.id, { count: 12 }) }, p.canUnlock ? `Unlock the next ${Math.min(12, p.canUnlock)}` : 'Unlock limit reached'),
-            h('span', { class: 'dim' }, `${p.locked} locked. A player can have 60 matches unlocked in all.`)) : '');
+        unlockRow);
 }
 
 /** the page for a player or match nobody has */

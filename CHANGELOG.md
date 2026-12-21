@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0] - 2026-12-21
+Easier to find things.
+
+- **Player page:** a form strip (last 10 results), a table per hero (games, win rate, average K/D/A, KDA, souls a minute) counted from the whole 30-day history, sorting (newest, most kills, most souls, longest) and "show more" paging instead of one long grid. The queue panel shrinks to one line when nothing is waiting
+- **Search:** answers are cached on the server for 15 seconds and in the browser for 30; the box remembers the last 8 players and matches picked and shows them as Recent
+- **Finding a stat:** the tabs are grouped under Overview, Fights, Money and Map, each tab has a one-line hint, and a "Looking for a stat?" box jumps to the right tab, switches on the right choice inside it and highlights the heading
+
 ## [0.6.0] - 2026-12-21
 Locked matches and two queues.
 

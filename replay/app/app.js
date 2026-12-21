@@ -7,6 +7,7 @@ import { usualPanel } from './usual.js';
 import { linkTimes } from './times.js';
 import { landingPage, playerPage, missing, to } from './home.js';
 import { finder } from './finder.js';
+import { GROUPS, HINTS, reveal, statFinder } from './guide.js';
 import { dateOf } from './format.js';
 
 // [label, the view, or null and a loader that fetches its code the first time the tab is opened]
@@ -39,8 +40,12 @@ function viewFunction(key) {
 
 function chrome() {
     const m = state.match;
-    $('nav').replaceChildren(...Object.entries(VIEWS).map(([key, [label]]) =>
-        h('button', { type: 'button', 'aria-pressed': String(state.view === key), onpointerenter: () => { if (VIEWS[key][2] && ready[key] === undefined) viewFunction(key); }, onclick: () => { state.view = key; location.hash = key; draw(); } }, label)));
+    // four groups with a small heading each; a tooltip on every tab says what is inside
+    $('nav').replaceChildren(...GROUPS.map(([name, keys]) => h('div', { class: 'nav-group', role: 'group', 'aria-label': name },
+        h('span', { class: 'nav-cap' }, name),
+        h('div', { class: 'nav-row' }, keys.filter(key => VIEWS[key]).map(key =>
+            h('button', { type: 'button', title: HINTS[key], 'aria-pressed': String(state.view === key), onpointerenter: () => { if (VIEWS[key][2] && ready[key] === undefined) viewFunction(key); }, onclick: () => { state.view = key; location.hash = key; draw(); } }, VIEWS[key][0]))))).filter(g => g.querySelector('button')));
+    $('statfind').hidden = !state.match;
     // on a phone the menu is one row: keep the chosen tab in sight
     const chosen = $('nav').querySelector('[aria-pressed="true"]');
     if (chosen) $('nav').scrollLeft += chosen.getBoundingClientRect().left - $('nav').getBoundingClientRect().left - ($('nav').clientWidth - chosen.offsetWidth) / 2;
@@ -102,7 +107,7 @@ state.render = () => {
     const m = state.match, view = $('view');
     const head = () => {
         const [kicker, title, deck] = section(state.view, m, state.focus);
-        return h('div', { class: 'section-head' }, h('span', { class: 'kicker' }, kicker), h('h2', { class: 'splash' }, title), h('p', { class: 'deck' }, deck));
+        return h('div', { class: 'section-head' }, h('span', { class: 'kicker' }, kicker), h('h2', { class: 'splash' }, title), h('p', { class: 'deck' }, deck), h('p', { class: 'hint' }, `In this tab: ${HINTS[state.view]}`));
     };
     const show = viewFunction(state.view);
     if (!show) { view.replaceChildren(loader()); return; }
@@ -307,6 +312,15 @@ async function start() {
     new ResizeObserver(tabBarHeight).observe($('nav'));
     addEventListener('resize', tabBarHeight);
     finder($('find'), $('finder-list'), { search, onPick: pick });
+    // "where is this stat": jump to the tab, switch on the right choice inside it, and flash the heading
+    statFinder($('stat-input'), $('stat-list'), entry => {
+        if (!state.match || !VIEWS[entry.view]) return;
+        Object.assign(state.ui, entry.ui);
+        state.view = entry.view; location.hash = entry.view;
+        draw();
+        scrollTo({ top: 0 });
+        reveal(entry.find);
+    });
     addEventListener('popstate', route);
     route();
 }

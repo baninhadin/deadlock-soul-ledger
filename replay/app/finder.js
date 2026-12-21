@@ -1,7 +1,7 @@
 // The search box. Type a match id (or its first digits), or a player's Steam id or Steam profile link.
 // Results say what they are: a match shows its date, length, result and heroes, a player shows their record.
 // Names are not searched, and the server only ever answers a search, it never sends a list.
-import { h, face, heroArt } from './core.js';
+import { h, face, heroArt, store } from './core.js';
 import { STATUS, ago, dateOf, minutes, result, sidesOf, statusOf } from './format.js';
 
 const steamLink = text => /steamcommunity\.com\//i.test(text);
@@ -44,16 +44,28 @@ function describe(item) {
         status ? h('span', { class: 'f-kind f-chip', title: status[1] }, status[0]) : h('span', { class: 'f-kind' }, 'Match'));
 }
 
+// the last few players and matches picked, kept in this browser and shown when the box is opened empty
+const RECENT = 'recent', RECENT_MAX = 8;
+const recents = () => { try { return JSON.parse(store.get(RECENT) || '[]').filter(x => x && (x.type === 'player' || x.type === 'match')); } catch { return []; } };
+const remember = item => {
+    if (item.type !== 'player' && item.type !== 'match') return;
+    if (item.type === 'player' && item.tracking) return;
+    const { via, ...keep } = item;
+    store.set(RECENT, JSON.stringify([keep, ...recents().filter(x => !(x.type === keep.type && String(x.id) === String(keep.id)))].slice(0, RECENT_MAX)));
+};
+
 /** `search(text)` returns results; `onPick(item)` gets the one chosen. */
 export function finder(input, list, { search, onPick }) {
     let items = [], active = -1, timer = 0, ticket = 0;
+    const answers = new Map();                                   // text -> { at, found }: typing the same thing again costs nothing
     const close = () => { list.hidden = true; active = -1; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
     const mark = index => {
         active = index;
-        [...list.children].forEach((li, i) => li.setAttribute('aria-selected', String(i === index)));
-        if (index >= 0) input.setAttribute('aria-activedescendant', list.children[index].id); else input.removeAttribute('aria-activedescendant');
+        const options = [...list.querySelectorAll('[role="option"]')];
+        options.forEach((li, i) => li.setAttribute('aria-selected', String(i === index)));
+        if (index >= 0 && options[index]) input.setAttribute('aria-activedescendant', options[index].id); else input.removeAttribute('aria-activedescendant');
     };
-    const pick = item => { close(); input.value = ''; onPick(item); };
+    const pick = item => { remember(item); close(); input.value = ''; onPick(item); };
     /** what to say when there is nothing to show: what happened and what to do about it, never just "failed" */
     const nothing = text => {
         if (/^\d{1,3}$/.test(text)) return ['info', 'Keep typing', 'A match id has nine digits. Paste more of it, or a Steam id.'];
@@ -75,12 +87,16 @@ export function finder(input, list, { search, onPick }) {
         const text = input.value.trim();
         if (!text) { close(); return; }
         const slow = /^[A-Za-z0-9_-]{2,64}$/.test(text) && !/^\d+$/.test(text) || steamLink(text);
+        const known = answers.get(text.toLowerCase());
         timer = setTimeout(async () => {
             const mine = ++ticket;
             let found;
             // a custom profile link is looked up at Steam, which can take a second: say so
             const looking = setTimeout(() => { if (mine === ticket) { items = []; list.replaceChildren(h('li', { class: 'finder-note', role: 'presentation' }, notice('wait', 'Looking\u2026', 'Checking that with Steam.'))); list.hidden = false; input.setAttribute('aria-expanded', 'true'); } }, 350);
-            try { found = await search(text); }
+            try {
+                if (known && Date.now() - known.at < 30000) found = known.found;
+                else { found = await search(text); answers.set(text.toLowerCase(), { at: Date.now(), found }); if (answers.size > 40) answers.delete(answers.keys().next().value); }
+            }
             catch { clearTimeout(looking); if (mine === ticket) { items = []; list.replaceChildren(h('li', { class: 'finder-note', role: 'presentation' }, notice('warn', 'Search is not answering', 'Check your connection and keep typing to try again.'))); list.hidden = false; } return; }
             clearTimeout(looking);
             if (mine !== ticket) return;                   // a newer search is already on its way
@@ -88,7 +104,7 @@ export function finder(input, list, { search, onPick }) {
             if (!items.length && found.length) { list.replaceChildren(...found.map(hint => h('li', { class: 'finder-note', role: 'presentation' }, describe(hint)))); list.hidden = false; input.setAttribute('aria-expanded', 'true'); return; }
             paint(text);
             if (items.length === 1) mark(0);
-        }, slow ? 550 : 150);
+        }, known && Date.now() - known.at < 30000 ? 0 : slow ? 550 : 150);
     });
     input.addEventListener('keydown', event => {
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -96,9 +112,20 @@ export function finder(input, list, { search, onPick }) {
             event.preventDefault();
             mark((active + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length);
         } else if (event.key === 'Enter') {
-            if (!list.hidden && items.length) { event.preventDefault(); pick(items[Math.max(0, active)]); }
+            if (!list.hidden && items.length && (input.value.trim() || active >= 0)) { event.preventDefault(); pick(items[Math.max(0, active)]); }
         } else if (event.key === 'Escape') close();
     });
-    input.addEventListener('focus', () => { if (input.value.trim() && items.length) { paint(input.value.trim()); list.hidden = false; } });
+    /** an empty box shows what was picked last time */
+    const showRecent = () => {
+        items = recents();
+        if (!items.length) return;
+        const id = n => `${list.id}-${n}`;
+        list.replaceChildren(h('li', { class: 'finder-note recent-head', role: 'presentation' }, h('span', {}, 'Recent'),
+            h('button', { type: 'button', class: 'recent-clear', onmousedown: event => { event.preventDefault(); store.set(RECENT, '[]'); items = []; close(); } }, 'Clear')),
+            ...items.map((item, i) => h('li', { id: id(i), role: 'option', 'aria-selected': 'false', onmousedown: event => { event.preventDefault(); pick(item); } }, describe(item))));
+        list.hidden = false;
+        input.setAttribute('aria-expanded', 'true');
+    };
+    input.addEventListener('focus', () => { if (input.value.trim() && items.length) { paint(input.value.trim()); list.hidden = false; } else if (!input.value.trim()) showRecent(); });
     input.addEventListener('blur', () => setTimeout(close, 150));
 }
