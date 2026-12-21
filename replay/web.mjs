@@ -7,8 +7,8 @@ import { promisify } from 'node:util';
 import { brotliCompress, brotliDecompress, constants, gzip, brotliDecompressSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { accountIdFrom, buildIndex, matchOut, playerOut, suggest, vanityFrom } from './search.mjs';
-import { mayTrack } from './track.mjs';
-import { OUT, addPlayer, getMeta, setMeta, hasSlice, hasSlices, listPlayers, touchPlayer, pendingMatches, readBlobCompressed, readMatch, readMatches, readSliceCompressed } from './store.mjs';
+import { mayTrack, mayUnlock } from './track.mjs';
+import { HISTORY_DAYS, OUT, UNLOCK_PER_PLAYER, addPlayer, getMeta, historyOf, markChecked, saveHistory, setMeta, twoQueues, unlockMatches, unlockedCount, hasSlice, hasSlices, listPlayers, touchPlayer, pendingMatches, readBlobCompressed, readMatch, readMatches, readSliceCompressed } from './store.mjs';
 import { buildFriends, digestMatch } from './friends.mjs';
 
 export const SITE = 'https://deadlock.tole.lol';
@@ -87,6 +87,23 @@ const fromDisk = file => () => ({ body: readFileSync(file), stamp: statSync(file
 // Steam stops handing out keys for matches older than about 21 days (the game fails the same way), so past that a replay
 // can only come from a key somebody already uploaded to deadlock-api; Valve's own copy is gone after roughly a month.
 const KEY_WINDOW_MS = 21 * 86400e3;
+const HEROES = JSON.parse(readFileSync(fileURLToPath(new URL('./heroes.json', import.meta.url)), 'utf8'));
+
+/** Where a pending match is: expired, being downloaded or read right now, in the download queue (has a key), or in the key queue
+ *  (just ended, so Valve may not have published it yet, or still looking). */
+function stageOf(m, job) {
+    if (m.status === 'gone' || (!m.keyed && m.started && Date.now() - m.started > KEY_WINDOW_MS)) return 'expired';
+    if (job && String(job.id) === String(m.id)) return 'working';
+    if (m.keyed) return 'queued';
+    return m.started && Date.now() - m.started < 15 * 60e3 ? 'fresh' : 'keying';
+}
+const STAGE_NOTE = {
+    working: 'being downloaded or read right now',
+    queued: 'the replay key was found; waiting for its turn to download',
+    fresh: 'the match just ended. Valve publishes the replay a few minutes later',
+    keying: 'looking for the replay key',
+    expired: 'Valve no longer has this replay',
+};
 const REASON = { queued: 'waiting to be downloaded', no_key: 'waiting for a key', failed: 'download failed, will retry' };
 const reasonFor = m => m.status === 'gone' ? 'replay deleted by Valve'
     : m.started && Date.now() - m.started > KEY_WINDOW_MS ? 'expired: past 21 days, no key saved'
@@ -112,7 +129,7 @@ async function resolveVanity(name) {
 const vanityHint = (name, result) => result.missing
     ? { type: 'hint', tone: 'warn', title: `No Steam profile called "${name}"`, text: 'Check the spelling of the link. You can also open the profile on Steam and paste the link that has the long number in it.' }
     : { type: 'hint', tone: 'warn', title: 'Could not read that link right now', text: 'Steam did not answer. Try again in a moment, or paste the profile link that has the long number in it.' };
-const trackTimes = new Map();       // address -> when it added players
+const trackTimes = new Map(), unlockTimes = new Map();       // address -> when it added players
 const readBody = request => new Promise((resolve, reject) => {
     const parts = []; let size = 0;
     request.on('data', chunk => { size += chunk.length; if (size > 2048) { reject(new Error('too big')); request.destroy(); } else parts.push(chunk); });
@@ -143,7 +160,7 @@ function lists() {
     const index = buildIndex(read, waiting, hiddenAccounts());
     const byId = new Map(friendMatches.map(m => [m.id, m]));
     Object.assign(cachedLists, {
-        at: Date.now(), index, counts: { read: index.matches.length, waiting: waiting.filter(w => !w.expired).length, expired: waiting.filter(w => w.expired).length },
+        at: Date.now(), index, counts: { read: index.matches.length, ...twoQueues(), expired: waiting.filter(w => w.expired).length },
         friends: friendMatches, byId, pending, names: new Map(people.map(p => [String(p.account_id), p.name])),
         everything: read.map(m => ({ id: m.id, started: m.started, who: m.who, size: m.size, read_at: m.read_at, deprecated: m.rich < 0 ? 1 : 0, upgrading: m.rich === 0 ? 1 : 0 })),
         everyId: new Map(read.map(m => [m.id, m])),
@@ -218,6 +235,41 @@ function renderPage(template, matchId) {
         .replace('</head>', `<link rel="preload" as="fetch" href="${first ? `/api/match/${first}` : '/api/recent'}" crossorigin>\n</head>`);
 }
 
+/** Everything a player's page shows: the matches read, the ones in the two queues, and the ones still locked (known from the player's own history). */
+function playerFile(l, playerId, tracked, now) {
+    const found = l.index.players.get(playerId), job = now?.job;
+    const read = l.index.matches.filter(m => m.card.p[playerId]).map(m => { const [hero, side, kills, deaths, assists] = m.card.p[playerId]; return { ...matchOut(m), me: { hero, side, kills, deaths, assists }, won: m.card.win === side }; });
+    const readIds = new Set(read.map(m => m.id));
+    const since = Date.now() - HISTORY_DAYS * 86400e3, history = historyOf(Number(playerId)).filter(r => r.started * 1000 > since);
+    const meOf = r => ({ hero: HEROES[r.hero_id] || `Hero ${r.hero_id}`, kills: r.kills, deaths: r.deaths, assists: r.assists, net: r.net_worth });
+    const byId = new Map(history.map(r => [String(r.match_id), r]));
+    const pending = pendingMatches().filter(m => m.friends.map(String).includes(playerId) && !readIds.has(m.id)).map(m => {
+        const stage = stageOf(m, job), r = byId.get(m.id);
+        return { type: 'match', id: m.id, started: m.started, status: stage, ...(r ? { me: meOf(r), won: r.result === r.team, dur: r.duration } : {}), reason: STAGE_NOTE[stage], retry: stage === 'keying' && m.retry_after > Date.now() ? m.retry_after : 0 };
+    });
+    const pendingIds = new Set(pending.map(m => m.id));
+    const locked = history.filter(r => !r.unlocked && !readIds.has(String(r.match_id)) && !pendingIds.has(String(r.match_id))).map(r => ({
+        type: 'match', id: String(r.match_id), started: r.started * 1000, status: 'locked', dur: r.duration, won: r.result === r.team,
+        me: meOf(r),
+    }));
+    // the record over the last 30 days, from the player's own history, so a file is worth opening before a single replay is read
+    const heroes = new Map();
+    for (const r of history) heroes.set(HEROES[r.hero_id] || `Hero ${r.hero_id}`, (heroes.get(HEROES[r.hero_id] || `Hero ${r.hero_id}`) || 0) + 1);
+    const recent = history.length ? { games: history.length, wins: history.filter(r => r.result === r.team).length, last: Math.max(...history.map(r => r.started)) * 1000, top: [...heroes].sort((a, b) => b[1] - a[1]).slice(0, 3) } : null;
+    const active = pending.filter(m => m.status !== 'expired');
+    const mine = job && active.find(m => String(m.id) === String(job.id));
+    const room = Math.max(0, UNLOCK_PER_PLAYER - unlockedCount(Number(playerId)));
+    return {
+        ...(found ? playerOut(found) : { type: 'player', id: playerId, name: '', games: 0, wins: 0, last: 0, top: [] }),
+        visitor: tracked?.source === 'visitor', recent,
+        tracking: tracked?.source === 'visitor' ? (!tracked.checked_at ? 'history' : active.length ? 'matches' : '') : '',
+        working: mine ? { id: String(mine.id), phase: now.phase } : null,
+        queues: { keys: active.filter(m => m.status === 'keying' || m.status === 'fresh').length, downloads: active.filter(m => m.status === 'queued' || m.status === 'working').length },
+        locked: locked.length, canUnlock: Math.min(room, locked.length), room,
+        matches: [...pending, ...read, ...locked].sort((a, b) => b.started - a.started).slice(0, 400),
+    };
+}
+
 function sitemap() {
     const items = lists().index.matches.slice(0, 2000);
     const row = (loc, last) => `<url><loc>${loc}</loc>${last ? `<lastmod>${new Date(last).toISOString().slice(0, 10)}</lastmod>` : ''}</url>`;
@@ -271,7 +323,7 @@ export function createWebHandler({ admin, health, fetcher }) {
             if (!isLocal(request) && !process.env.ADMIN_REMOTE) return finish(request, response, 404, notFound(url));
             return admin(request, response, target);
         }
-        if (request.method !== 'GET' && request.method !== 'HEAD' && !(request.method === 'POST' && url === '/api/track')) return sendText(request, response, 405, 'Read only');
+        if (request.method !== 'GET' && request.method !== 'HEAD' && !(request.method === 'POST' && (url === '/api/track' || url === '/api/unlock'))) return sendText(request, response, 405, 'Read only');
         const local = isLocal(request);
         const done = (status, content, control) => finish(request, response, status, content, control);
 
@@ -281,19 +333,41 @@ export function createWebHandler({ admin, health, fetcher }) {
             if (!local && tooMany(request.headers['cf-connecting-ip'] || request.socket.remoteAddress)) return sendText(request, response, 429, 'Slow down');
             if (!/^application\/json/i.test(String(request.headers['content-type'] || ''))) return reply(415, { error: 'Send JSON.' });
             if (request.headers.origin && request.headers.origin !== SITE && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(request.headers.origin)) return reply(403, { error: 'Not from this site.' });
+            let body = {};
+            try { body = JSON.parse(await readBody(request)) || {}; } catch { /* answered below */ }
+            const address = request.headers['cf-connecting-ip'] || request.socket.remoteAddress;
+            const day = new Date().toISOString().slice(0, 10);
+            const free = statfsSync(OUT), freeGb = free.bavail * free.bsize / 2 ** 30;
+
+            // unlock matches of an added player: they join the key queue, behind everything the PC itself follows
+            if (url === '/api/unlock') {
+                const player = accountIdFrom(String(body.player || '').trim());
+                const mine = listPlayers().find(p => String(p.account_id) === player && p.source === 'visitor');
+                if (!player || !mine || hiddenAccounts().has(player)) return reply(422, { error: 'That player was not added through the site, so there is nothing to unlock.' });
+                const ids = body.match ? [String(body.match).replace(/\D/g, '')].filter(Boolean) : [], count = ids.length ? 0 : Math.min(12, Math.max(1, Math.floor(Number(body.count)) || 12));
+                const counted = getMeta('unlockDay', { day, n: 0 });
+                const verdict = local ? { ok: true } : mayUnlock({ byIp: unlockTimes.get(address) || [], today: counted.day === day ? counted.n : 0, count: ids.length || count, freeGb });
+                if (!verdict.ok) return reply(verdict.status, { error: verdict.reason });
+                const result = unlockMatches(Number(player), { count, ids });
+                if (!result.unlocked) return reply(200, { ok: true, unlocked: 0, capped: result.capped, note: result.capped ? `This player is at the limit of ${UNLOCK_PER_PLAYER} unlocked matches.` : 'Nothing left to unlock.' });
+                if (!local) { unlockTimes.set(address, [...(unlockTimes.get(address) || []).filter(t => Date.now() - t < 86400e3), Date.now()]); setMeta('unlockDay', { day, n: (counted.day === day ? counted.n : 0) + result.unlocked }); }
+                cachedLists.at = 0;
+                fetcher?.refreshNow();
+                return reply(200, { ok: true, ...result });
+            }
+            if (url !== '/api/track') return reply(404, { error: 'Not found.' });
+
             let id = '';
             try {
-                const given = String(JSON.parse(await readBody(request)).id || '').trim(), custom = vanityFrom(given);
+                const given = String(body.id || '').trim(), custom = vanityFrom(given);
                 if (custom) { const resolved = await resolveVanity(custom); if (!resolved.id) return reply(422, { error: vanityHint(custom, resolved).title + '. ' + vanityHint(custom, resolved).text }); id = resolved.id; }
                 else id = accountIdFrom(given);
             } catch { /* answered below */ }
             if (!id) return reply(422, { error: 'That is not a Steam id. Paste a Steam profile link, or the number from it.' });
             if (hiddenAccounts().has(id)) return reply(422, { error: 'Nothing can be added for that id.' });
             if (listPlayers().some(p => String(p.account_id) === id)) return reply(200, { ok: true, id, already: true });
-            const address = request.headers['cf-connecting-ip'] || request.socket.remoteAddress;
-            const day = new Date().toISOString().slice(0, 10), counted = getMeta('trackDay', { day, n: 0 });
-            const free = statfsSync(OUT);
-            const verdict = local ? { ok: true } : mayTrack({ byIp: trackTimes.get(address) || [], today: counted.day === day ? counted.n : 0, visitors: listPlayers().filter(p => p.source === 'visitor').length, freeGb: free.bavail * free.bsize / 2 ** 30 });
+            const counted = getMeta('trackDay', { day, n: 0 });
+            const verdict = local ? { ok: true } : mayTrack({ byIp: trackTimes.get(address) || [], today: counted.day === day ? counted.n : 0, visitors: listPlayers().filter(p => p.source === 'visitor').length, freeGb });
             if (!verdict.ok) return reply(verdict.status, { error: verdict.reason });
             // is there anyone by that id, with a match in the last three weeks (older replays have no keys left)?
             let history;
@@ -306,6 +380,10 @@ export function createWebHandler({ admin, health, fetcher }) {
             if (!matches.some(m => m.start_time > Date.now() / 1000 - 21 * 86400)) return reply(422, { error: 'That player has no matches from the last three weeks. Valve deletes replays after about a month, so there is nothing left to read.' });
             addPlayer(Number(id), `Player ${id}`, 'visitor');
             touchPlayer(Number(id));
+            // their last 30 days are listed at once (locked), and the newest twelve are unlocked so the file starts filling
+            saveHistory(Number(id), matches.filter(m => m.game_mode === undefined || m.game_mode === 1));
+            markChecked(Number(id));
+            unlockMatches(Number(id), { count: 12 });
             if (!local) { trackTimes.set(address, [...(trackTimes.get(address) || []).filter(t => Date.now() - t < 86400e3), Date.now()]); setMeta('trackDay', { day, n: (counted.day === day ? counted.n : 0) + 1 }); }
             cachedLists.at = 0;
             fetcher?.refreshNow();
@@ -372,21 +450,11 @@ export function createWebHandler({ admin, health, fetcher }) {
         if (url === '/api/recent') { const l = lists(); return json({ matches: l.index.matches.slice(0, 12).map(matchOut), counts: l.counts }, CACHE_CONTROL.matches); }
         const playerId = /^\/api\/player\/(\d{3,12})$/.exec(url)?.[1];
         if (playerId) {
-            const l = lists(), found = l.index.players.get(playerId);
             const tracked = visiblePlayers().find(p => String(p.account_id) === playerId);
-            if (!found && !tracked) return done(404, notFound(url));
+            if (!lists().index.players.has(playerId) && !tracked) return done(404, notFound(url));
             // looking at an added player keeps their history fresh
             if (tracked?.source === 'visitor' && Date.now() - tracked.requested_at > 3600e3) touchPlayer(tracked.account_id);
-            const matches = l.index.matches.filter(m => m.card.p[playerId]).map(m => { const [hero, side, kills, deaths, assists] = m.card.p[playerId]; return { ...matchOut(m), me: { hero, side, kills, deaths, assists }, won: m.card.win === side }; });
-            // every queued or waiting match this person is in, whoever's history it came from
-            const waiting = pendingMatches().filter(m => m.friends.map(String).includes(playerId)).map(m => ({ ...m, id: m.id, pending: reasonFor(m), who: { [playerId]: [] } })).map(m => ({ type: 'match', id: m.id, started: m.started, status: /^(expired|replay deleted)/.test(m.pending) ? 'expired' : 'waiting', reason: m.pending }));
-            const base = found ? playerOut(found) : { type: 'player', id: playerId, name: '', games: 0, wins: 0, last: 0, top: [] };
-            // only someone a visitor added is "being collected"; a person the PC follows just shows what is on file, with the waiting ones marked
-            const collecting = tracked?.source === 'visitor' ? (!tracked.checked_at ? 'history' : waiting.some(m => m.status === 'waiting') ? 'matches' : '') : '';
-            // which of their matches the fetcher has in its hands right now
-            const now = fetcher?.status?.();
-            const working = collecting && now?.job && waiting.some(m => String(m.id) === String(now.job.id)) ? { id: String(now.job.id), phase: now.phase } : null;
-            return json({ ...base, tracking: collecting, working, matches: [...waiting, ...matches].sort((a, b) => b.started - a.started).slice(0, 400) }, CACHE_CONTROL.matches);
+            return json(playerFile(lists(), playerId, tracked, fetcher?.status?.()));
         }
         if (url === '/api/friends') {
             if (!local) return done(404, notFound(url));       // the friends page names every player we follow

@@ -11,7 +11,7 @@ import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { createZstdDecompress } from 'node:zlib';
 import { announce } from './discord.mjs';
-import { OUT, getMeta, holdUpgrade, listPlayers, markChecked, newestWaiting, nextToFetch, nextWithoutSlices, noteWanted, queueCounts, saveKey, saveMatch, setMeta, setState, db } from './store.mjs';
+import { OUT, VISITOR_RANK, getMeta, holdUpgrade, keylessWaiting, listPlayers, markChecked, newestWaiting, nextToFetch, nextWithoutSlices, noteWanted, queueCounts, saveHistory, twoQueues, saveKey, saveMatch, setMeta, setState, db } from './store.mjs';
 
 const API = 'https://api.deadlock-api.com/v1';
 const AGENT = { 'User-Agent': 'soul-ledger/1.0' };
@@ -22,9 +22,7 @@ const TEMP = join(OUT, 'downloads');
 
 const STEAM_KEYS_PER_HOUR = 3;          // the API's limit for keys it has to ask Steam for, without an API key
 const MIN_FREE_GB = 15;
-const VISITOR_RANK = 5e12;                     // fetch order: everything the PC's own players need comes first
 const VISITORS_PER_ROUND = 3;
-const VISITOR_MATCHES = 12;                    // newest matches of a visitor's player that get queued
 const RETRY_NO_KEY_MS = 3600e3;        // asking the database is free; only Steam is capped (3 an hour), and that is counted separately
 // a dropped connection is usually gone on the next try: wait 10 min, then 1 h, then 6 h, then daily, until the replay is too old
 const retryAfterFailure = tries => Date.now() + Math.min(24 * 3600e3, 10 * 60e3 * 6 ** Math.max(0, tries - 1));
@@ -199,21 +197,15 @@ export function createFetcher(log, { bot } = {}) {
             });
             await sleep(500);
         }
-        // players a visitor added: a few a round, only their last three weeks (older replays have no keys), and always behind the people this PC follows
-        const now = Date.now(), recent = now / 1000 - 21 * 86400;
+        // players a visitor added: a few a round, only to keep their history fresh. Which matches get downloaded is up to whoever unlocks them.
+        const now = Date.now();
         const due = listPlayers().filter(p => p.source === 'visitor' && (p.checked_at === 0 || (p.checked_at < now - 24 * 3600e3 && p.requested_at > now - 7 * 86400e3))).slice(0, VISITORS_PER_ROUND);
         for (const player of due) {
             try {
-                const history = (await getJson(`${API}/players/${player.account_id}/match-history`)).filter(m => m.start_time > recent).sort((a, b) => b.start_time - a.start_time).slice(0, VISITOR_MATCHES);
-                history.forEach((match, position) => {
-                    const rank = VISITOR_RANK + Math.floor(position / 3) * 1e10 + (2e9 - match.start_time) + 1;
-                    const seen = turns.get(match.match_id) || { id: match.match_id, started: match.start_time, friends: [], rank };
-                    seen.rank = Math.min(seen.rank, rank);
-                    seen.friends.push(player.account_id);
-                    turns.set(match.match_id, seen);
-                });
+                const history = (await getJson(`${API}/players/${player.account_id}/match-history`)).filter(m => m.game_mode === undefined || m.game_mode === 1);
+                saveHistory(player.account_id, history);
                 markChecked(player.account_id);
-                log(`visitor player ${player.account_id}: ${history.length} recent matches queued`);
+                log(`visitor player ${player.account_id}: history refreshed (${history.length} matches)`);
             } catch (error) {
                 if (error.status === 404) markChecked(player.account_id);          // nobody by that id: do not ask again today
                 else log(`history failed for visitor player ${player.account_id}: ${error.message}`);
@@ -248,6 +240,37 @@ export function createFetcher(log, { bot } = {}) {
         return false;
     }
 
+    /** The key queue: matches that were asked for and have no key yet. Asks deadlock-api's database (no real limit), keeps the 3 Steam lookups an hour
+     *  for the newest, and never uses our own bot unless the 'botKeys' setting is on (the PC's own matches reach the database through the ingest tool). */
+    let resolving = false;
+    async function resolveKeys() {
+        const now = Date.now();
+        let looked = 0, found = 0;
+        for (const todo of keylessWaiting(now, 15)) {
+            const { id, started } = todo;
+            if (started > 0 && now - started > REPLAYS_KEPT_S * 1000) { setState(id, 'gone', { note: 'older than 33 days: Valve has deleted the replay' }); continue; }
+            status.keying = id;
+            looked++;
+            try {
+                const key = await replayUrl(id, started / 1000, newestWaiting(now - 21 * 86400e3, ownerAccount()).includes(id)) || (getMeta('botKeys', false) ? await botKey(id, started) : null);
+                if (key) { saveKey(id, key.url, key.source); found++; }
+                else setState(id, 'no_key', { note: 'no replay key yet', retryAfter: now + (now - started < 24 * 3600e3 ? RETRY_NEW_MATCH_MS : RETRY_NO_KEY_MS) });
+            } catch (error) { log(`${id}  key lookup failed: ${error.message}`); setState(id, 'no_key', { note: 'key lookup failed, will retry', retryAfter: Date.now() + 120e3 }); }
+            await sleep(250);
+        }
+        status.keying = null;
+        if (looked) log(`key queue: looked at ${looked}, found ${found}`);
+        return found;
+    }
+    /** runs beside the downloads, so keys keep being found while a long replay downloads */
+    const keyPass = async () => {
+        if (resolving || stopped || status.paused) return;
+        resolving = true;
+        try { await resolveKeys(); } catch (error) { log(`key queue error: ${error.message}`); } finally { resolving = false; status.keying = null; }
+    };
+    const keyTimer = setInterval(keyPass, 20000);
+    keyTimer.unref();
+
     async function fetchOne(todo) {
         const { id, started } = todo;
         const upgrade = todo.status === 'read';                                  // already on the site: being re-read for the full extract
@@ -263,7 +286,7 @@ export function createFetcher(log, { bot } = {}) {
             }
             // a key saved from an earlier read needs nobody to be asked
             const saved = db.prepare('SELECT replay_url AS url, key_source AS source FROM matches WHERE id = ?').get(id);
-            const found = saved?.url ? saved : await replayUrl(id, started / 1000, !upgrade && newestWaiting(Date.now() - 21 * 86400e3, ownerAccount()).includes(id)) || await botKey(id, started);
+            const found = saved?.url ? saved : await replayUrl(id, started / 1000, !upgrade && newestWaiting(Date.now() - 21 * 86400e3, ownerAccount()).includes(id)) || (getMeta('botKeys', false) ? await botKey(id, started) : null);
             if (!found) {
                 if (upgrade) {
                     // after 21 days Steam hands out no more keys, so a match with no saved key stays with its old data
@@ -328,11 +351,11 @@ export function createFetcher(log, { bot } = {}) {
     loop();
 
     return {
-        status: () => ({ ...status, queue: queueCounts() }),
+        status: () => ({ ...status, queue: { ...queueCounts(), ...(() => { const q = twoQueues(); return { keyQueue: q.keys, downloadQueue: q.downloads }; })() } }),
         pause: () => { status.paused = true; },
         resume: () => { status.paused = false; wake(); },
         /** after a friend is added: look at their history now instead of within the hour */
-        refreshNow: () => { refreshNow = true; wake(); },
-        stop: () => { stopped = true; wake(); },
+        refreshNow: () => { refreshNow = true; wake(); keyPass(); },
+        stop: () => { stopped = true; clearInterval(keyTimer); wake(); },
     };
 }

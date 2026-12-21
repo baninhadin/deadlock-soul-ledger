@@ -89,8 +89,18 @@ The site has a front desk with one search box. It takes a match id (or its first
 
 Visitors never receive a list of players, the friends page is only served to the PC running the site, and the text search engines see names nobody.
 
-### Adding a player
-Search a Steam id the site does not have and it offers to add them. It checks the id has a Deadlock match from the last three weeks (older replays have no keys left), queues up to 12 of their newest matches behind everything the PC itself follows, and the player's file fills in as each replay is read. The limits are in `replay/track.mjs`: 3 added players a day per address, 40 a day in all, 300 in all, and none when the data drive has under 30 GB free. The `Origin` of the request must be the site itself.
+### Adding a player, locked matches and the two queues
+Search a Steam id (or the custom name of a Steam profile) the site does not have and it offers to add them. It checks there is a Deadlock match from the last 30 days, saves their history, and the player's file opens at once with every normal-mode match from those 30 days: hero, K/D/A, result, length. The newest 12 are unlocked; the rest are **locked** until someone presses Unlock (one match, or the next 12, up to 60 per player).
+
+An unlocked match goes through two queues that run side by side and are both counted on the page and in the control room:
+1. **Key queue:** the match needs a replay key. It asks deadlock-api's database (no real limit) and keeps deadlock-api's Steam lookups (3 an hour) for the newest. A key usually appears within minutes of a match ending.
+2. **Download queue:** the key is known; replays are downloaded and read one at a time.
+
+Priority, highest first: the PC's own matches from the last 24 hours, then matches visitors unlocked, then the PC's older ones, then upgrades. Added players never delay the PC's own matches.
+
+The PC's own matches do not use the Steam bot for keys: run [deadlock-api-ingest](https://github.com/deadlock-api/deadlock-api-ingest) on the PC (see above) and the keys reach deadlock-api's database by themselves. To let the bot ask for keys too, set the `botKeys` setting to `true`.
+
+Limits are in `replay/track.mjs`: 3 added players a day per address, 40 a day in all, 300 in all; 10 unlock clicks a day per address and 400 matches a day in all; nothing new when the data drive has under 30 GB free. The `Origin` of the request must be the site itself.
 
 To leave someone out of the site: `node replay/hide.mjs <account id or Steam profile link>` (add `--undo` to show them again, `--list` to see who is hidden). They disappear from the search, their name is masked inside every match, and matches are no longer listed for them. The site notices within about 15 seconds. The footer links to a "Remove my data" issue for anyone who asks.
 

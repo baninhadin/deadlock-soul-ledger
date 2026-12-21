@@ -11,23 +11,31 @@ export const to = (go, params, attrs, ...children) => h('a', {
 
 const chip = (status, extra = '') => STATUS[status] && h('span', { class: `chip st-${status} ${extra}`, title: STATUS[status][1] }, STATUS[status][0]);
 
-/** one match: its number, date, result and both teams; for a player's file also what they played and did in it */
-export function matchCard(item, { go, player }) {
-    item = { ...item, status: statusOf(item) };
-    const params = player ? { match: item.id, player } : { match: item.id };
-    const readable = !!item.h;
-    const sides = readable && sidesOf(item);
-    const me = item.me;
-    return to(go, params, { class: `card st-${item.status}${me ? (item.won ? ' won' : ' lost') : ''}` },
-        h('span', { class: 'card-top' }, h('span', {}, `No. ${item.id}`), h('span', {}, [item.started ? dateOf(item.started) : '', readable ? minutes(item.dur) : ''].filter(Boolean).join(' · '))),
-        readable ? h('strong', { class: 'card-result' }, result(item)) : h('strong', { class: 'card-result' }, STATUS[item.status]?.[0] || 'Waiting for a key'),
-        readable
-            ? h('span', { class: 'card-sides' },
+const time = ms => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+const money = n => n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n);
+
+/** one match: its number, date, result and both teams; for a player's file also what they played and did in it.
+ *  A match whose replay is not read yet shows what the player's history says, and where it is in the queues. */
+export function matchCard(item, { go, player, unlock }) {
+    const readable = !!item.h, me = item.me, locked = item.status === 'locked';
+    const sides = readable ? sidesOf(item) : { teams: {} };
+    const top = h('span', { class: 'card-top' }, h('span', {}, `No. ${item.id}`), h('span', {}, [item.started ? dateOf(item.started) : '', readable || item.dur ? minutes(item.dur) : ''].filter(Boolean).join(' \u00b7 ')));
+    const myRow = me && h('span', { class: 'card-me' }, face(sides, me.hero), h('b', {}, me.hero), h('span', {}, `${me.kills} / ${me.deaths} / ${me.assists}`),
+        me.net ? h('span', { class: 'dim' }, `${money(me.net)} souls`) : '', readable && item.won !== undefined && h('span', { class: `chip ${item.won ? 'result good' : 'result bad'}` }, item.won ? 'Won' : 'Lost'));
+    if (readable) {
+        const params = player ? { match: item.id, player } : { match: item.id };
+        return to(go, params, { class: `card st-${item.status}${me ? (item.won ? ' won' : ' lost') : ''}` }, top, h('strong', { class: 'card-result' }, result(item)),
+            h('span', { class: 'card-sides' },
                 h('span', { class: `side-faces${item.win === 1 ? ' victor' : ''}` }, ...item.h[0].map(x => face(sides, x))),
-                h('span', { class: `side-faces${item.win === 2 ? ' victor' : ''}` }, ...item.h[1].map(x => face(sides, x))))
-            : h('span', { class: 'dim card-reason' }, item.reason || ''),
-        me && h('span', { class: 'card-me' }, face(sides, me.hero), h('b', {}, me.hero), h('span', {}, `${me.kills} / ${me.deaths} / ${me.assists}`), h('span', { class: `chip ${item.won ? 'result good' : 'result bad'}` }, item.won ? 'Won' : 'Lost')),
-        chip(item.status));
+                h('span', { class: `side-faces${item.win === 2 ? ' victor' : ''}` }, ...item.h[1].map(x => face(sides, x)))),
+            myRow, chip(item.status));
+    }
+    const label = STATUS[item.status]?.[0] || 'In the queue';
+    return h('div', { class: `card st-${item.status}${me ? (item.won ? ' won' : ' lost') : ''}` }, top,
+        h('strong', { class: 'card-result' }, me ? (item.won ? 'Won' : 'Lost') : label),
+        myRow,
+        locked ? h('button', { type: 'button', class: 'unlock', onclick: () => unlock?.(player, { match: item.id }) }, 'Unlock the full report')
+            : h('span', { class: 'card-state' }, chip(item.status), item.retry ? h('span', { class: 'dim' }, `Asking again around ${time(item.retry)}`) : item.status === 'expired' ? h('span', { class: 'dim' }, item.reason || '') : ''));
 }
 
 function heading(kicker, title, deck) {
@@ -42,7 +50,7 @@ export function landingPage(data, { go, search, pick }) {
     const list = h('ul', { id: 'finder-big-list', role: 'listbox', hidden: true });
     finder(input, list, { search, onPick: pick });
     const { counts } = data;
-    const legend = ['ready', 'queued', 'waiting', 'old', 'expired'].map(status => h('li', {}, status === 'ready' ? h('span', { class: 'chip st-ready' }, 'Ready') : chip(status), h('span', {}, status === 'ready' ? 'Fully read from its replay. Every tab works' : STATUS[status][1])));
+    const legend = ['ready', 'locked', 'keying', 'queued', 'old', 'expired'].map(status => h('li', {}, status === 'ready' ? h('span', { class: 'chip st-ready' }, 'Ready') : chip(status), h('span', {}, status === 'ready' ? 'Fully read from its replay. Every tab works' : STATUS[status][1])));
     return [
         heading('The front desk', 'Find a match or a player', 'Paste a match id, a Steam id or a Steam profile link'),
         h('div', { class: 'desk' },
@@ -55,63 +63,61 @@ export function landingPage(data, { go, search, pick }) {
                     h('li', {}, h('b', {}, 'A replay is found. '), 'Search for any Steam id. If the site does not have that player yet, add them and the replays of their matches from the last three weeks are collected, as soon as Valve gives out each key.'),
                     h('li', {}, h('b', {}, 'It is read once. '), 'Every fight, soul, item and hit is kept, then the replay itself is deleted.'),
                     h('li', {}, h('b', {}, 'It opens at once. '), 'Search for a match or any player in it and the full report is there.')),
-                h('p', { class: 'dim' }, `${counts.read.toLocaleString('en-US')} matches read, ${counts.waiting.toLocaleString('en-US')} waiting for a key, ${counts.expired.toLocaleString('en-US')} expired.`)),
+                h('p', { class: 'dim' }, `${counts.read.toLocaleString('en-US')} matches read. ${counts.keys.toLocaleString('en-US')} looking for a key, ${counts.downloads.toLocaleString('en-US')} in the download queue, ${counts.expired.toLocaleString('en-US')} expired.`)),
             panel('What the labels mean', h('ul', { class: 'legend-list' }, legend))),
     ];
 }
 
-export function playerPage(p, { go }) {
-    if (!p.games) return collecting(p, { go });
-    const pct = Math.round(p.wins / p.games * 100);
-    const state = { result: 'all', hero: '' };
+export function playerPage(p, ctx) {
+    const { go, unlock } = ctx;
+    const state = { result: 'all', stage: 'all', hero: '' };
     const grid = h('div', { class: 'cards' });
     const filters = h('div', { class: 'chips filters', role: 'group', 'aria-label': 'Filter matches' });
+    const inProgress = new Set(['keying', 'fresh', 'queued', 'working', 'waiting']);
     const heroesIn = [...new Set(p.matches.filter(m => m.me).map(m => m.me.hero))];
-    const shown = () => p.matches.filter(m => !m.me || ((state.result === 'all' || (state.result === 'won') === m.won) && (!state.hero || m.me.hero === state.hero)));
+    const shown = () => p.matches.filter(m => (state.result === 'all' || !m.me || (state.result === 'won') === m.won)
+        && (state.stage === 'all' || (state.stage === 'ready' ? !!m.h : state.stage === 'locked' ? m.status === 'locked' : inProgress.has(m.status)))
+        && (!state.hero || m.me?.hero === state.hero));
     const paint = () => {
-        grid.replaceChildren(...shown().map(m => matchCard(m, { go, player: p.id })));
+        grid.replaceChildren(...shown().map(m => matchCard(m, { go, player: p.id, unlock })));
+        const pill = (group, key, label) => h('button', { type: 'button', 'aria-pressed': String(state[group] === key), onclick: () => { state[group] = key; paint(); } }, label);
         filters.replaceChildren(
-            ...[['all', 'All'], ['won', 'Won'], ['lost', 'Lost']].map(([key, label]) => h('button', { type: 'button', 'aria-pressed': String(state.result === key), onclick: () => { state.result = key; paint(); } }, label)),
-            ...heroesIn.slice(0, 12).map(hero => h('button', { type: 'button', 'aria-pressed': String(state.hero === hero), onclick: () => { state.hero = state.hero === hero ? '' : hero; paint(); } }, hero)));
+            pill('stage', 'all', 'All'), pill('stage', 'ready', 'Ready'), pill('stage', 'progress', 'In progress'), ...(p.locked ? [pill('stage', 'locked', 'Locked')] : []),
+            h('span', { class: 'filter-gap' }),
+            pill('result', 'all', 'Any result'), pill('result', 'won', 'Won'), pill('result', 'lost', 'Lost'),
+            h('span', { class: 'filter-gap' }),
+            ...heroesIn.slice(0, 10).map(hero => h('button', { type: 'button', 'aria-pressed': String(state.hero === hero), onclick: () => { state.hero = state.hero === hero ? '' : hero; paint(); } }, hero)));
     };
     paint();
+    // the record: the last 30 days from the player's own history when there is one, else what has been read
+    const r = p.recent || (p.games ? { games: p.games, wins: p.wins, last: p.last, top: p.top } : null);
     const stat = (value, label, sub) => h('div', { class: 'stat' }, h('b', {}, value), h('span', {}, label), sub && h('i', {}, sub));
+    const ready = p.matches.filter(m => m.h).length;
     return [
         heading('Player file', p.name || `Player ${p.id}`, `Steam id ${p.id}`),
-        h('div', { class: 'stat-grid' },
-            stat(p.games, p.games === 1 ? 'Match on file' : 'Matches on file', `${p.wins} won, ${p.games - p.wins} lost`),
-            stat(`${pct}%`, 'Win rate'),
-            stat(ago(p.last), 'Last played', dateOf(p.last)),
-            h('div', { class: 'stat top-heroes' }, h('span', {}, 'Most played'), h('div', { class: 'top-list' }, p.top.map(([hero, n]) => h('span', {}, face({ teams: {} }, hero), h('b', {}, hero), h('i', {}, `${n}`)))))),
-        p.tracking ? h('p', { class: 'collecting still', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), progress(p), ' This page checks again by itself.') : '',
-        panel('Matches', filters, grid, h('p', { class: 'dim' }, 'Only matches collected so far are listed. New ones appear as their replays arrive.')),
+        r ? h('div', { class: 'stat-grid' },
+            stat(r.games, p.recent ? 'Matches, last 30 days' : (r.games === 1 ? 'Match on file' : 'Matches on file'), `${r.wins} won, ${r.games - r.wins} lost`),
+            stat(`${Math.round(r.wins / r.games * 100)}%`, 'Win rate'),
+            stat(ago(r.last), 'Last played', dateOf(r.last)),
+            h('div', { class: 'stat top-heroes' }, h('span', {}, 'Most played'), h('div', { class: 'top-list' }, r.top.map(([hero, n]) => h('span', {}, face({ teams: {} }, hero), h('b', {}, hero), h('i', {}, `${n}`)))))) : '',
+        p.visitor ? queuePanel(p, ready, unlock) : '',
+        panel('Matches', filters, p.matches.length ? grid : h('p', { class: 'dim' }, 'No recent matches. Valve keeps replays for about 30 days.'),
+            h('p', { class: 'dim' }, 'Locked matches are known from the player\u2019s history. Unlocking one puts it in the queue, and it opens here when its replay has been read.')),
     ];
 }
 
-/** what the fetcher is doing for this player, in one line */
-function progress(p) {
-    if (!p.tracking) return '';
-    const waiting = p.matches.filter(m => m.status === 'waiting').length, ready = p.matches.filter(m => m.h).length;
-    const now = p.working ? `${p.working.phase === 'reading' ? 'Reading' : 'Downloading'} match No. ${p.working.id} now. ` : '';
-    if (p.tracking === 'history') return 'Looking up their match history\u2026';
-    return `${now}${ready} of ${ready + waiting} matches ready, ${waiting} to go.`;
-}
-
-/** a player who was added and has no match read yet: what is being done, and the matches that are waiting */
-function collecting(p, { go }) {
-    const waiting = p.matches.filter(m => m.status === 'waiting').length, expired = p.matches.filter(m => m.status === 'expired').length;
-    const line = progress(p) || (p.tracking === 'history'
-        ? 'Looking up their match history\u2026'
-        : waiting ? `${waiting} ${waiting === 1 ? 'match is' : 'matches are'} waiting for a replay key. Each one opens here as soon as its replay has been read.`
-            : 'Nothing is waiting. They have no recent matches the site can read.');
-    return [
-        heading('Player file', `Player ${p.id}`, `Steam id ${p.id}`),
-        panel('Being collected',
-            h('p', { class: 'collecting', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), line),
-            h('p', { class: 'dim' }, 'Replays are fetched one at a time and each takes a few minutes to read, so a full file can take an hour or more. This page checks again by itself.'),
-            expired ? h('p', { class: 'dim' }, `${expired} older ${expired === 1 ? 'match has' : 'matches have'} expired: Valve no longer has the replay.`) : ''),
-        p.matches.length ? panel('Matches found', h('div', { class: 'cards' }, p.matches.map(m => matchCard(m, { go, player: p.id })))) : '',
-    ];
+/** the two queues, in plain view: what is looking for a key, what has a key and waits to download, and what is being read now */
+function queuePanel(p, ready, unlock) {
+    const { keys, downloads } = p.queues, busy = p.tracking === 'matches' || p.tracking === 'history';
+    const now = p.working ? `${p.working.phase === 'reading' ? 'Reading' : 'Downloading'} match No. ${p.working.id} now` : busy ? 'Waiting for the next turn' : 'Nothing in progress';
+    return panel('Collecting', h('div', { class: 'queues' },
+        h('div', { class: 'queue' }, h('b', {}, p.tracking === 'history' ? '\u2026' : keys), h('span', {}, 'Looking for a key'), h('i', {}, 'Asked for the replay key. New matches can take a few minutes to appear')),
+        h('div', { class: 'queue' }, h('b', {}, p.tracking === 'history' ? '\u2026' : downloads), h('span', {}, 'In the download queue'), h('i', {}, 'Key found, waiting for a turn. One at a time, the site\u2019s own players first')),
+        h('div', { class: 'queue' }, h('b', {}, ready), h('span', {}, 'Ready'), h('i', {}, 'Fully read. Open them below'))),
+        h('p', { class: 'collecting still', role: 'status' }, busy ? h('span', { class: 'spinner', 'aria-hidden': 'true' }) : '', now + (busy ? '. This page checks again by itself.' : '.')),
+        p.locked ? h('div', { class: 'unlock-row' },
+            h('button', { type: 'button', class: 'unlock big', disabled: !p.canUnlock, onclick: () => unlock(p.id, { count: 12 }) }, p.canUnlock ? `Unlock the next ${Math.min(12, p.canUnlock)}` : 'Unlock limit reached'),
+            h('span', { class: 'dim' }, `${p.locked} locked. A player can have 60 matches unlocked in all.`)) : '');
 }
 
 /** the page for a player or match nobody has */

@@ -25,12 +25,16 @@ export function result(card) {
 export const sidesOf = card => ({ teams: Object.fromEntries([...card.h[0].map(x => [x, 'team_1']), ...card.h[1].map(x => [x, 'team_2'])]) });
 
 /** a match that is only queued has not asked for a key yet, so it is not "waiting for a key" */
-export const statusOf = item => item.status === 'waiting' && /to be downloaded/.test(item.reason || '') ? 'queued' : item.status;
+export const statusOf = item => item.status;
 
 export const STATUS = {
     ready: null,
+    working: ['Working on it now', 'The replay is being downloaded or read right now'],
+    queued: ['In the download queue', 'The key was found. Replays are downloaded one at a time, the site\u2019s own players first'],
+    keying: ['Looking for a key', 'Asking for the replay key. It comes from deadlock-api\u2019s database and can take a few minutes to appear'],
+    fresh: ['Just ended', 'The match just finished. Valve publishes its replay a few minutes later'],
+    waiting: ['In the queue', 'On its way: it is looking for a key or waiting to be downloaded'],
+    locked: ['Locked', 'Not collected yet. Unlock it to put it in the queue'],
     old: ['Archive copy', 'Valve has deleted this replay, so only the older, smaller data is left'],
-    queued: ['In the queue', 'It is in line to be downloaded. Replays are fetched one at a time, the site\u2019s own players first'],
-    waiting: ['Waiting for a key', 'The replay cannot be downloaded until a key for it turns up. It is asked for again on a schedule'],
     expired: ['Expired', 'Valve deletes replays after about 30 days, so this one can no longer be read'],
 };

@@ -41,6 +41,15 @@ for (const [name, definition] of [['card', "TEXT NOT NULL DEFAULT ''"], ['rich',
     if (!db.prepare('PRAGMA table_info(matches)').all().some(c => c.name === name)) db.exec(`ALTER TABLE matches ADD COLUMN ${name} ${definition}`);
 }
 
+// what a player's own match history says about each match (last 30 days): shown as a locked card until someone unlocks it
+db.exec(`CREATE TABLE IF NOT EXISTS history (
+    account_id INTEGER NOT NULL, match_id INTEGER NOT NULL, started INTEGER NOT NULL,
+    hero_id INTEGER NOT NULL DEFAULT 0, team INTEGER NOT NULL DEFAULT 0, result INTEGER NOT NULL DEFAULT 0,
+    kills INTEGER NOT NULL DEFAULT 0, deaths INTEGER NOT NULL DEFAULT 0, assists INTEGER NOT NULL DEFAULT 0,
+    net_worth INTEGER NOT NULL DEFAULT 0, duration INTEGER NOT NULL DEFAULT 0, unlocked INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (account_id, match_id)
+)`);
+
 // players added by a visitor: when their history was last read, and when someone last looked at them (to know if it is worth refreshing)
 for (const [name, definition] of [['checked_at', 'INTEGER NOT NULL DEFAULT 0'], ['requested_at', 'INTEGER NOT NULL DEFAULT 0']]) {
     if (!db.prepare('PRAGMA table_info(players)').all().some(c => c.name === name)) db.exec(`ALTER TABLE players ADD COLUMN ${name} ${definition}`);
@@ -193,10 +202,12 @@ export const nextToFetch = now => {
     // matches already read are only upgraded to the full extract once that has been switched on (meta richUpgrade)
     const upgrade = getMeta('richUpgrade', false) ? 1 : 0;
     const day = now - 24 * 3600e3;
-    // order: matches from the last 24 hours, then new ones waiting, then upgrades oldest first (Valve deletes the oldest replays first)
+    // the download queue is the matches that have a key. Order: the PC's own matches from the last 24 hours, then what visitors unlocked,
+    // then the PC's older ones, then upgrades oldest first (Valve deletes the oldest replays first)
     return one(`SELECT id, started, attempts, status FROM matches
-        WHERE rank > 0 AND rich = 0 AND status IN ('queued', 'no_key', 'failed', 'read') AND retry_after <= ? AND (status != 'read' OR ? = 1)
-        ORDER BY (rank < 5e12) DESC, (started > ?) DESC, (status = 'read') ASC, CASE WHEN started > ? THEN -started WHEN status = 'read' THEN started ELSE rank END LIMIT 1`, now, upgrade, day, day);
+        WHERE rank > 0 AND rich = 0 AND retry_after <= ? AND ((status IN ('queued', 'no_key', 'failed') AND replay_url != '') OR (status = 'read' AND ? = 1))
+        ORDER BY (status = 'read') ASC, CASE WHEN rank < ${VISITOR_RANK} AND started > ? THEN 0 WHEN rank >= ${VISITOR_RANK} THEN 1 ELSE 2 END ASC,
+                 CASE WHEN started > ? THEN -started WHEN status = 'read' THEN started ELSE rank END LIMIT 1`, now, upgrade, day, day);
 };
 /** The matches waiting for a key that may use the scarce Steam lookups: the owner's from the last two days first, then the newest. */
 export const newestWaiting = (since, owner, limit = 3) => all(`SELECT id FROM matches WHERE status IN ('no_key', 'queued', 'failed') AND started > ?
@@ -214,11 +225,59 @@ export const holdUpgrade = (id, { note = '', retryAfter = 0, giveUp = false, att
     run(`UPDATE matches SET note = CASE WHEN ? != '' THEN ? ELSE note END, retry_after = ?, attempts = attempts + ?, rich = CASE WHEN ? THEN -1 ELSE rich END WHERE id = ?`, note, note, retryAfter, attempt ? 1 : 0, giveUp ? 1 : 0, id);
 export const setState = (id, status, { note = '', retryAfter = 0, attempt = false } = {}) =>
     run(`UPDATE matches SET status = ?, note = ?, retry_after = ?, attempts = attempts + ? WHERE id = ?`, status, note, retryAfter, attempt ? 1 : 0, id);
+/** The two queues: matches looking for a key, and matches that have one and wait for a turn to download. */
+export const twoQueues = () => ({
+    keys: one(`SELECT COUNT(*) n FROM matches WHERE rank > 0 AND rich = 0 AND status IN ('queued', 'no_key', 'failed') AND replay_url = '' AND started > ?`, Date.now() - 33 * 86400e3).n,
+    downloads: one(`SELECT COUNT(*) n FROM matches WHERE rank > 0 AND rich = 0 AND status IN ('queued', 'no_key', 'failed') AND replay_url != ''`).n,
+});
 export const queueCounts = () => Object.fromEntries(all(`SELECT CASE WHEN status = 'read' AND rich = 0 THEN 'upgrade' WHEN status = 'read' AND rich < 0 THEN 'deprecated' ELSE status END AS s, COUNT(*) AS n FROM matches GROUP BY s`).map(r => [r.s, r.n]));
 
 // ---- what the site lists ----
 export const readMatches = () => all(`SELECT id, started, who, size, read_at, current, rich, card FROM matches WHERE status = 'read' ORDER BY id DESC`)
     .map(r => ({ ...r, id: String(r.id), who: JSON.parse(r.who), card: r.card ? JSON.parse(r.card) : null }));
+/** Fetch order: everything the PC itself follows comes first. Matches a visitor unlocked get this plus their age. */
+export const VISITOR_RANK = 5e12;
+export const HISTORY_DAYS = 30;                // Valve deletes replays after about a month
+export const UNLOCK_PER_PLAYER = 60;
+
+/** Keep what a player's history says (new rows, and fresh figures for old ones), without touching which are unlocked. */
+export function saveHistory(accountId, rows) {
+    const put = db.prepare(`INSERT INTO history (account_id, match_id, started, hero_id, team, result, kills, deaths, assists, net_worth, duration)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(account_id, match_id) DO UPDATE SET hero_id = excluded.hero_id, team = excluded.team, result = excluded.result,
+        kills = excluded.kills, deaths = excluded.deaths, assists = excluded.assists, net_worth = excluded.net_worth, duration = excluded.duration`);
+    const since = Date.now() / 1000 - HISTORY_DAYS * 86400;
+    db.exec('BEGIN');
+    try {
+        for (const m of rows) if (m.start_time > since) put.run(accountId, m.match_id, m.start_time, m.hero_id ?? 0, m.player_team ?? 0, m.match_result ?? 0, m.player_kills ?? 0, m.player_deaths ?? 0, m.player_assists ?? 0, m.net_worth ?? 0, m.match_duration_s ?? 0);
+        db.exec('COMMIT');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+}
+export const historyOf = accountId => all('SELECT * FROM history WHERE account_id = ? ORDER BY started DESC', accountId);
+export const unlockedCount = accountId => one('SELECT COUNT(*) n FROM history WHERE account_id = ? AND unlocked = 1', accountId).n;
+
+/** Unlock matches of a player: the newest `count` that are still locked, or the given ids. Each joins the fetch queue behind everything the PC follows.
+ *  Returns how many were unlocked; stops at the per-player cap. */
+export function unlockMatches(accountId, { count = 0, ids = [] } = {}) {
+    const room = Math.max(0, UNLOCK_PER_PLAYER - unlockedCount(accountId));
+    const since = Date.now() / 1000 - HISTORY_DAYS * 86400;
+    let rows = all('SELECT match_id, started FROM history WHERE account_id = ? AND unlocked = 0 AND started > ? ORDER BY started DESC', accountId, since);
+    if (ids.length) rows = rows.filter(r => ids.includes(String(r.match_id)));
+    rows = rows.slice(0, Math.min(room, ids.length || count));
+    const known = db.prepare('SELECT status FROM matches WHERE id = ?'), mark = db.prepare('UPDATE history SET unlocked = 1 WHERE account_id = ? AND match_id = ?');
+    const toQueue = [];
+    for (const r of rows) {
+        const have = known.get(r.match_id);
+        // a match the site already has (read, or set aside) only needs marking; the rest are queued
+        if (!have || !['read', 'excluded'].includes(have.status)) toQueue.push({ id: r.match_id, started: r.started, friends: [accountId], rank: VISITOR_RANK + (2e9 - r.started) + 1 });
+        mark.run(accountId, r.match_id);
+    }
+    if (toQueue.length) noteWanted(toQueue);
+    return { unlocked: rows.length, capped: rows.length < (ids.length || count) && room <= rows.length };
+}
+/** Matches that are asked for and have no key yet: the key queue. Oldest asked first inside each priority. */
+export const keylessWaiting = (now, limit = 15) => all(`SELECT id, started, status FROM matches
+    WHERE rank > 0 AND rich = 0 AND status IN ('queued', 'no_key', 'failed') AND replay_url = '' AND retry_after <= ?
+    ORDER BY CASE WHEN rank < ${VISITOR_RANK} AND started > ? THEN 0 WHEN rank >= ${VISITOR_RANK} THEN 1 ELSE 2 END, CASE WHEN started > ? THEN -started ELSE rank END LIMIT ?`, now, now - 24 * 3600e3, now - 24 * 3600e3, limit);
 export const setCard = (id, card) => run('UPDATE matches SET card = ? WHERE id = ?', JSON.stringify(card), id);
-export const pendingMatches = () => all(`SELECT id, started, friends, status, note FROM matches WHERE status NOT IN ('read', 'excluded') ORDER BY id DESC`)
+export const pendingMatches = () => all(`SELECT id, started, friends, status, note, retry_after, replay_url != '' AS keyed FROM matches WHERE status NOT IN ('read', 'excluded') ORDER BY id DESC`)
     .map(r => ({ ...r, id: String(r.id), friends: JSON.parse(r.friends) }));

@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.0] - 2026-12-21
+Locked matches and two queues.
+
+- **A player's file** opens at once for anyone added: every normal-mode match of the last 30 days from their own history, with hero, K/D/A, result and length. Matches are **locked** until unlocked (the newest 12 are unlocked when the player is added). Unlock one, or the next 12, up to 60 per player
+- **Two queues, side by side:** the key queue (finding the replay key, on its own timer so it keeps going while a replay downloads) and the download queue (key known, waiting its turn). Both are counted on the player's page, on the front desk and in the control room. Each card says where its match is: locked, just ended, looking for a key, in the download queue, working on it now, ready, archive copy or expired
+- **Priority in three tiers:** the PC's own matches from the last 24 hours, then what visitors unlocked, then the PC's older matches, then upgrades. Old matches past 33 days are now set aside as expired the moment they are seen
+- **The Steam bot no longer asks for keys** for the PC's own matches. They come through deadlock-api's database, fed by the ingest tool. Set `botKeys` to `true` to bring it back
+- Visitors' history is kept for 30 days; the history is refreshed once a day for players someone looked at
+- Limits for unlocking, tested; a test for the queues, the download order, history and unlocking (`test_queue.mjs`)
+- Fix: a wake-up right after an unlock could leave the key step asleep for five minutes
+
 ## [0.5.0] - 2026-12-19
 From a round of feedback.
 
