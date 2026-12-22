@@ -10,8 +10,8 @@ import { startBackups } from './backup.mjs';
 import { createFetcher, ownerAccount } from './fetcher.mjs';
 import { GAME_LOG, followFile, matchTracker, parseLobbyLine } from './gamelog.mjs';
 import { GcBot, botConfigured } from './gcbot.mjs';
-import { ROOT, OUT, db, getMeta, listPlayers, exclude, noteOwnMatch, setMeta, sweepExcluded } from './store.mjs';
-import { createWebHandler, warmFriends } from './web.mjs';
+import { ROOT, OUT, db, expireVisitorMatches, getMeta, listPlayers, exclude, noteOwnMatch, setMeta, sweepExcluded } from './store.mjs';
+import { createWebHandler, invalidateLists, warmFriends } from './web.mjs';
 
 const PORT = Number(process.env.PORT) || 8126;
 const started = Date.now();
@@ -99,6 +99,22 @@ server.listen(PORT, '127.0.0.1', () => {
     log(`Soul Ledger up on http://127.0.0.1:${PORT}`);
     warmFriends();
 });
+
+// matches that only visitors asked for and nobody opened for two weeks lose their data (a match can be asked for again while Valve still has its replay).
+// Anything with a followed player in it stays. The setting expireDays turns it off with 0.
+if (!process.env.NO_EXPIRE) {
+    const expire = () => {
+        try {
+            const days = getMeta('expireDays', 14);
+            if (!days) return;
+            const core = new Set([...listPlayers().filter(p => p.source !== 'visitor').map(p => String(p.account_id)), String(ownerAccount() ?? '')]);
+            const gone = expireVisitorMatches(core, { days });
+            if (gone.length) { log(`expired ${gone.length} idle visitor matches: ${gone.join(' ')}`); invalidateLists(); }
+        } catch (error) { log(`expiry failed: ${error.message}`); }
+    };
+    setTimeout(expire, 2 * 60e3).unref();
+    setInterval(expire, 6 * 3600e3).unref();
+}
 
 // test copies (their own LEDGER_OUT) must never write into the real backup
 if (!process.env.LEDGER_OUT && !process.env.NO_BACKUP) startBackups(log);

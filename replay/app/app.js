@@ -8,7 +8,7 @@ import { linkTimes } from './times.js';
 import { landingPage, playerPage, missing, to } from './home.js';
 import { finder } from './finder.js';
 import { GROUPS, HINTS, reveal, statFinder } from './guide.js';
-import { dateOf } from './format.js';
+import { STATUS, dateOf } from './format.js';
 
 // [label, the view, or null and a loader that fetches its code the first time the tab is opened]
 const VIEWS = {
@@ -38,13 +38,19 @@ function viewFunction(key) {
     return ready[key] || null;
 }
 
+/** after a tab is chosen the page scrolls so the tab bar is at the top and the content starts right under it (the masthead and hero faces are one scroll up) */
+function settle() {
+    // the new tab is drawn a moment later (a lazy one a little after that), and a short page cannot scroll far: try again as it grows
+    for (const wait of [0, 120, 500]) setTimeout(() => scrollTo({ top: $('masthead').offsetTop + $('masthead').offsetHeight, behavior: 'instant' }), wait);
+}
+
 function chrome() {
     const m = state.match;
     // four groups with a small heading each; a tooltip on every tab says what is inside
     $('nav').replaceChildren(...GROUPS.map(([name, keys]) => h('div', { class: 'nav-group', role: 'group', 'aria-label': name },
         h('span', { class: 'nav-cap' }, name),
         h('div', { class: 'nav-row' }, keys.filter(key => VIEWS[key]).map(key =>
-            h('button', { type: 'button', title: HINTS[key], 'aria-pressed': String(state.view === key), onpointerenter: () => { if (VIEWS[key][2] && ready[key] === undefined) viewFunction(key); }, onclick: () => { state.view = key; location.hash = key; draw(); } }, VIEWS[key][0]))))).filter(g => g.querySelector('button')));
+            h('button', { type: 'button', title: HINTS[key], 'aria-pressed': String(state.view === key), onpointerenter: () => { if (VIEWS[key][2] && ready[key] === undefined) viewFunction(key); }, onclick: () => { state.view = key; location.hash = key; draw(); settle(); } }, VIEWS[key][0]))))).filter(g => g.querySelector('button')));
     $('statfind').hidden = !state.match;
     // on a phone the menu is one row: keep the chosen tab in sight
     const chosen = $('nav').querySelector('[aria-pressed="true"]');
@@ -158,7 +164,11 @@ async function load(id) {
         match = found;
         if (list) state.deprecated = new Set(list.filter(m => m.deprecated).map(m => m.id));
     } catch (error) {
-        if (state.loading === id) note(error.message, () => load(id));
+        if (state.loading !== id) return;
+        // a match that was asked for but is not read yet: say where it is and open it by itself when it is ready
+        const waiting = error.final && await getJson('/api/search?q=' + id, 1).then(found => found.find(x => x.type === 'match' && String(x.id) === String(id))).catch(() => null);
+        if (waiting && state.loading === id) { waitingPage(id, waiting); return; }
+        note(error.message, () => load(id));
         return;
     }
     if (state.loading !== id) return;   // you opened something else meanwhile
@@ -171,6 +181,22 @@ async function load(id) {
     $('tape').replaceChildren(...ticker(state.match));
     matchLine(match, id);
     draw();
+}
+
+/** the page for a match that is in the queues: where it is, and it opens by itself once its replay has been read */
+function waitingPage(id, item) {
+    const [label, text] = STATUS[item.status] || STATUS.waiting;
+    $('view').replaceChildren(h('div', { class: 'note', role: 'status', 'aria-live': 'polite' },
+        h('h2', { class: 'splash' }, `Match No. ${id}`),
+        h('p', {}, h('span', { class: `chip st-${item.status}` }, label)),
+        h('p', { class: 'dim' }, text),
+        h('p', { class: 'dim' }, 'This page checks again by itself and opens the match when it has been read. A replay can take a few minutes to a few hours, depending on the queue.')));
+    clearInterval(state.timer);
+    state.timer = setInterval(async () => {
+        if (state.loading !== id) { clearInterval(state.timer); return; }
+        try { await getJson('/api/match/' + id, 1); clearInterval(state.timer); load(id); }
+        catch { const again = await getJson('/api/search?q=' + id, 1).then(f => f.find(x => x.type === 'match' && String(x.id) === String(id))).catch(() => null); if (again && again.status !== item.status) waitingPage(id, again); }
+    }, 20000);
 }
 
 /** above a match: the way back, which match this is, and the neighbours when you came from a player's file */
@@ -230,7 +256,18 @@ async function addPlayer(id) {
         go({ player: id });
     } catch { toast('We could not reach the site. Check your connection and try again.', 'problem', 'This player was not added'); }
 }
-const pick = item => item.type === 'unknown' ? addPlayer(item.id) : go(item.type === 'player' ? { player: item.id } : { match: item.id });
+/** ask the site to fetch one match by its number, then open its page, which waits for it */
+async function addMatch(id) {
+    toast('Checking that this match exists.', 'info', 'Looking that match up');
+    try {
+        const response = await fetch('/api/match-add', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+        const answer = await response.json().catch(() => ({}));
+        if (!response.ok) { toast(answer.error || 'Something went wrong on our side. Try again in a minute.', 'problem', 'This match was not added'); return; }
+        toast(answer.already === 'read' ? 'It is already here.' : answer.already ? 'It is already in the queue.' : 'It is in the queue. Its page opens by itself when the replay has been read.', 'ok', answer.already === 'read' ? 'Already on the site' : 'Added');
+        go({ match: id });
+    } catch { toast('We could not reach the site. Check your connection and try again.', 'problem', 'This match was not added'); }
+}
+const pick = item => item.type === 'newmatch' ? addMatch(item.id) : item.type === 'unknown' ? addPlayer(item.id) : go(item.type === 'player' ? { player: item.id } : { match: item.id });
 /** unlock one match of an added player, or the next twelve, and look at the file again */
 async function unlock(player, params) {
     toast('Putting it in the queue.', 'info', 'Unlocking');
@@ -238,7 +275,7 @@ async function unlock(player, params) {
         const response = await fetch('/api/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ player, ...params }) });
         const answer = await response.json().catch(() => ({}));
         if (!response.ok) { toast(answer.error || 'Something went wrong on our side. Try again in a minute.', 'problem', 'Could not unlock'); return; }
-        if (answer.unlocked) toast(`${answer.unlocked} ${answer.unlocked === 1 ? 'match is' : 'matches are'} in the queue now. They open here as their replays are read.`, 'ok', 'Unlocked');
+        if (answer.unlocked) toast(`${answer.unlocked} ${answer.unlocked === 1 ? 'match is' : 'matches are'} in the queue now. They open here as their replays are read.${answer.limited ? ' That is today\u2019s limit for this connection, the rest can be unlocked tomorrow.' : ''}`, 'ok', 'Unlocked');
         else toast(answer.note || 'Nothing to unlock.', 'info', 'Nothing unlocked');
         await refreshPlayer(String(player));
     } catch { toast('We could not reach the site. Check your connection and try again.', 'problem', 'Could not unlock'); }
@@ -318,7 +355,7 @@ async function start() {
         Object.assign(state.ui, entry.ui);
         state.view = entry.view; location.hash = entry.view;
         draw();
-        scrollTo({ top: 0 });
+        settle();
         reveal(entry.find);
     });
     addEventListener('popstate', route);

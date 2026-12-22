@@ -35,7 +35,8 @@ function lead(data) {
     const leader = [...(seasoned.length ? seasoned : data.people)].sort((a, b) => b.winRate - a.winRate)[0];
     return h('div', { class: 'lead-story' },
         h('h2', { class: 'splash' }, `${leader.name} keeps the best record in town`),
-        h('p', { class: 'deck' }, `${pct(leader.winRate)} wins over ${num(leader.games)} games. ${num(data.matches)} matches on file, ${when(data.first)} to ${when(data.last)}`));
+        h('p', { class: 'deck' }, `${pct(leader.winRate)} wins over ${num(leader.games)} games. ${num(data.matches)} matches on file, ${when(data.first)} to ${when(data.last)}`),
+        h('p', { class: 'hint' }, 'Only matches whose replay has been read are counted here, not every match they played. A match with no replay is in their player file but not in these totals.'));
 }
 
 const choose = account => { state.ui.friend = account; draw(); };

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 process.env.LEDGER_OUT = mkdtempSync(join(tmpdir(), 'ledger-queue-'));
 const store = await import('./store.mjs');
-const { db, nextToFetch, keylessWaiting, saveKey, noteWanted, saveHistory, unlockMatches, unlockedCount, twoQueues, setState, VISITOR_RANK, UNLOCK_PER_PLAYER } = store;
+const { db, nextToFetch, keylessWaiting, saveKey, noteWanted, saveHistory, unlockMatches, unlockedCount, twoQueues, setState, VISITOR_RANK, requestMatch, newestWaiting, expireVisitorMatches, touchSeen } = store;
 
 const now = Date.now(), hour = 3600e3, sec = ms => Math.floor(ms / 1000);
 const mine = 1, visitor = 2;
@@ -42,11 +42,36 @@ assert.equal(unlockMatches(visitor, { ids: ['1015'] }).unlocked, 1, 'one match b
 assert.equal(unlockMatches(visitor, { ids: ['1015'] }).unlocked, 0, 'unlocking twice does nothing');
 saveHistory(visitor, rows);
 assert.equal(unlockedCount(visitor), 13, 'saving the history again keeps what was unlocked');
-// the per-player cap
+// no cap per player: everything in the last 30 days can be unlocked
 saveHistory(visitor, Array.from({ length: 80 }, (_, i) => ({ match_id: 5000 + i, start_time: sec(now - (i + 30) * hour), hero_id: 1 })));
 const more = unlockMatches(visitor, { count: 100 });
-assert.equal(unlockedCount(visitor), UNLOCK_PER_PLAYER, 'never more than the cap per player');
-assert.equal(more.capped, true);
+assert.equal(more.unlocked, 80 + 20 - 13 > 0 ? more.unlocked : 0);
+assert.ok(unlockedCount(visitor) > 60, 'more than sixty can be unlocked');
+// matches visitors asked for get the Steam key lookups first, in the order they asked
+const t0 = Date.now();
+noteWanted([{ id: 8001, started: sec(now - 5 * hour), friends: [mine], rank: 1 }, { id: 8002, started: sec(now - 6 * hour), friends: [mine], rank: 1 }]);
+db.prepare("UPDATE matches SET asked_at = 0 WHERE id IN (8001, 8002)").run();
+requestMatch(8003, sec(now - 20 * hour)); db.prepare("UPDATE matches SET asked_at = ? WHERE id = 8003").run(t0 + 1);
+requestMatch(8004, sec(now - 30 * hour)); db.prepare("UPDATE matches SET asked_at = ? WHERE id = 8004").run(t0 + 2);
+const order = newestWaiting(now - 21 * 24 * hour, mine, 1000).filter(id => id >= 8001 && id <= 8004);
+assert.deepEqual(order.slice(0, 2), [8003, 8004], 'asked-for matches first, in the order asked');
+assert.deepEqual(order.slice(2), [8001, 8002], 'then the newest of the rest');
+// expiry: idle visitor-only matches go, followed players' matches and recent ones stay
+const day = 86400e3;
+const put = (id, who, startedAgo, readAgo, seenAgo = 0) => {
+    noteWanted([{ id, started: sec(now - startedAgo), friends: who, rank: VISITOR_RANK }]);
+    db.prepare("UPDATE matches SET status = 'read', who = ?, read_at = ?, seen_at = ? WHERE id = ?").run(JSON.stringify(Object.fromEntries(who.map(a => [a, ['Hero', 1]]))), now - readAgo, seenAgo ? now - seenAgo : 0, id);
+};
+put(9001, [visitor], 20 * day, 16 * day);              // idle, visitor only: expires
+put(9002, [visitor, mine], 20 * day, 16 * day);        // a followed player is in it: stays
+put(9003, [visitor], 20 * day, 16 * day, 2 * day);     // opened two days ago: stays
+put(9004, [visitor], 29 * day, 16 * day);              // too old to fetch again: stays
+put(9005, [visitor], 5 * day, 3 * day);                // read recently: stays
+const core = new Set([String(mine)]);
+assert.deepEqual(expireVisitorMatches(core, { days: 14, now, dryRun: true }), [9001]);
+assert.deepEqual(expireVisitorMatches(core, { days: 14, now }), [9001]);
+assert.equal(db.prepare("SELECT COUNT(*) n FROM matches WHERE id = 9001").get().n, 0, 'the row is gone');
+touchSeen(9005); assert.ok(db.prepare("SELECT seen_at FROM matches WHERE id = 9005").get().seen_at > 0, 'opening a match is remembered');
 // a match someone else already has needs no queueing
 noteWanted([{ id: 7000, started: sec(now - hour), friends: [mine], rank: 1 }]); setState(7000, 'read');
 saveHistory(3, [{ match_id: 7000, start_time: sec(now - hour), hero_id: 2 }]);

@@ -53,3 +53,10 @@ export function suggest(index, query, limit = 4) {
     if (player) out.push(playerOut(player));
     return out;
 }
+
+/** A number of match-id length that is not a stored match could still be one: offer to add it, ahead of the guess that it is a player. */
+export function offerNewMatch(found, typed) {
+    // match ids have nine digits today; a player the site already knows comes first, an unknown number offers the match first
+    if (/^\d{8,9}$/.test(typed) && !found.some(r => r.type === 'match' && String(r.id) === typed)) found[found.some(r => r.type === 'player') ? 'push' : 'unshift']({ type: 'newmatch', id: typed });
+    return found;
+}

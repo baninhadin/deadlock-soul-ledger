@@ -60,7 +60,7 @@ export function landingPage(data, { go, search, pick }) {
         h('div', { class: 'grid cols2' },
             panel('How matches get here',
                 h('ol', { class: 'steps' },
-                    h('li', {}, h('b', {}, 'A replay is found. '), 'Search for any Steam id. If the site does not have that player yet, add them and the replays of their matches from the last three weeks are collected, as soon as Valve gives out each key.'),
+                    h('li', {}, h('b', {}, 'A replay is found. '), 'Search for any Steam id. If the site does not have that player yet, add them and their matches from the last 30 days are listed, and the newest ten are collected, as soon as Valve gives out each key.'),
                     h('li', {}, h('b', {}, 'It is read once. '), 'Every fight, soul, item and hit is kept, then the replay itself is deleted.'),
                     h('li', {}, h('b', {}, 'It opens at once. '), 'Search for a match or any player in it and the full report is there.')),
                 h('p', { class: 'dim' }, `${counts.read.toLocaleString('en-US')} matches read. ${counts.keys.toLocaleString('en-US')} looking for a key, ${counts.downloads.toLocaleString('en-US')} in the download queue, ${counts.expired.toLocaleString('en-US')} expired.`)),
@@ -98,7 +98,55 @@ function formPanel(p) {
                 last.map(m => h('i', { class: m.won ? 'w' : 'l', title: `${m.me.hero}, ${m.me.kills} / ${m.me.deaths} / ${m.me.assists}, ${m.won ? 'won' : 'lost'}` }, m.won ? 'W' : 'L')))),
         table(heroes.slice(0, 6)),
         heroes.length > 6 ? h('details', {}, h('summary', {}, `All ${heroes.length} heroes`), table(heroes.slice(6))) : '',
-        h('p', { class: 'dim' }, 'Counted from every match in the last 30 days, including the ones not opened yet. Souls a minute is net worth at the end over the match length.'));
+        h('p', { class: 'dim' }, 'These figures come from the player\u2019s match history, which lists every match of the last 30 days, so they cover matches whose replay has not been read. Damage, items, parries and the map need the replay and exist only for matches marked Ready. Souls a minute is net worth at the end over the match length.'));
+}
+
+/** records, streaks, sessions and when they play, all from the match history (no replay needed) */
+function habitsPanel(p, go) {
+    const mine = p.matches.filter(m => m.me && m.won !== undefined && m.started);
+    if (mine.length < 8) return '';
+    const kda = m => (m.me.kills + m.me.assists) / Math.max(1, m.me.deaths);
+    const spm = m => m.me.net && m.dur > 600 ? m.me.net / (m.dur / 60) : 0;
+    const link = (m, text) => m.h ? to(go, { match: m.id, player: p.id }, {}, text) : h('span', {}, text);
+    const record = (label, pick, show) => {
+        const m = mine.reduce((a, b) => pick(b) > pick(a) ? b : a);
+        return h('div', { class: 'stat' }, h('b', {}, show(m)), h('span', {}, label), h('i', {}, link(m, `${m.me.hero}, ${dateOf(m.started)}`)));
+    };
+    const chrono = [...mine].reverse();
+    let win = 0, loss = 0, run = 0, after = { won: [0, 0], lost: [0, 0] };
+    chrono.forEach((m, i) => {
+        run = m.won ? (run > 0 ? run + 1 : 1) : (run < 0 ? run - 1 : -1);
+        win = Math.max(win, run); loss = Math.max(loss, -run);
+        if (i) { const slot = after[chrono[i - 1].won ? 'won' : 'lost']; slot[0] += m.won ? 1 : 0; slot[1]++; }
+    });
+    const rate = ([w, n]) => n ? `${Math.round(w / n * 100)}%` : '\u2013';
+    // sessions: a new one starts after a gap of more than 90 minutes
+    const sessions = []; chrono.forEach((m, i) => { const gap = i ? m.started - (chrono[i - 1].started + chrono[i - 1].dur * 1000) : Infinity; if (gap > 90 * 60e3) sessions.push([]); sessions.at(-1).push(m); });
+    const nth = n => { const ms = sessions.flatMap(x => x.slice(n, n + 1)); return ms.length >= 3 ? rate([ms.filter(m => m.won).length, ms.length]) : '\u2013'; };
+    // when: weekday by hour, in the viewer's own time
+    const grid = Array.from({ length: 7 }, () => Array(24).fill(0));
+    for (const m of mine) { const d = new Date(m.started); grid[(d.getDay() + 6) % 7][d.getHours()]++; }
+    const top = Math.max(...grid.flat(), 1);
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return panel('Records and habits',
+        h('div', { class: 'stat-grid' },
+            record('Most kills', m => m.me.kills, m => m.me.kills),
+            record('Most assists', m => m.me.assists, m => m.me.assists),
+            record('Best KDA', kda, m => kda(m).toFixed(1)),
+            record('Most souls', m => m.me.net || 0, m => money(m.me.net || 0)),
+            record('Best souls a minute', spm, m => Math.round(spm(m)).toLocaleString('en-US')),
+            record('Longest match', m => m.dur || 0, m => minutes(m.dur))),
+        h('div', { class: 'habits' },
+            h('div', {}, h('h3', {}, 'Streaks and sessions'),
+                h('ul', { class: 'plain' },
+                    h('li', {}, `Longest winning streak: ${win}`), h('li', {}, `Longest losing streak: ${loss}`),
+                    h('li', {}, `Win rate after a win: ${rate(after.won)}, after a loss: ${rate(after.lost)}`),
+                    h('li', {}, `${sessions.length} sessions, ${(mine.length / sessions.length).toFixed(1)} matches each on average`),
+                    h('li', {}, `Win rate in the 1st match of a session: ${nth(0)}, the 2nd: ${nth(1)}, the 3rd: ${nth(2)}, the 4th or later: ${(() => { const ms = sessions.flatMap(x => x.slice(3)); return ms.length >= 3 ? rate([ms.filter(m => m.won).length, ms.length]) : '\u2013'; })()}`))),
+            h('div', {}, h('h3', {}, 'When they play'),
+                h('div', { class: 'heat', role: 'img', 'aria-label': 'Matches by weekday and hour' },
+                    grid.flatMap((row, d) => [h('span', { class: 'heat-day' }, days[d]), ...row.map((n, hour) => h('i', { title: `${days[d]} ${hour}:00, ${n} ${n === 1 ? 'match' : 'matches'}`, style: n ? `background: color-mix(in srgb, var(--rule) ${Math.round(18 + 82 * n / top)}%, transparent)` : '' }))])),
+                h('p', { class: 'dim' }, 'Hours are in your own time zone.'))));
 }
 
 export function playerPage(p, ctx) {
@@ -145,6 +193,7 @@ export function playerPage(p, ctx) {
             h('div', { class: 'stat top-heroes' }, h('span', {}, 'Most played'), h('div', { class: 'top-list' }, r.top.map(([hero, n]) => h('span', {}, face({ teams: {} }, hero), h('b', {}, hero), h('i', {}, `${n}`)))))) : '',
         p.visitor ? queuePanel(p, ready, unlock) : '',
         formPanel(p),
+        habitsPanel(p, go),
         panel('Matches', filters, p.matches.length ? grid : h('p', { class: 'dim' }, 'No recent matches. Valve keeps replays for about 30 days.'), more,
             p.locked ? h('p', { class: 'dim' }, 'Locked matches are known from the player\u2019s history. Unlocking one puts it in the queue, and it opens here when its replay has been read.') : ''),
     ];
@@ -154,8 +203,9 @@ export function playerPage(p, ctx) {
 function queuePanel(p, ready, unlock) {
     const { keys, downloads } = p.queues, busy = p.tracking === 'matches' || p.tracking === 'history';
     const unlockRow = p.locked ? h('div', { class: 'unlock-row' },
-        h('button', { type: 'button', class: 'unlock big', disabled: !p.canUnlock, onclick: () => unlock(p.id, { count: 12 }) }, p.canUnlock ? `Unlock the next ${Math.min(12, p.canUnlock)}` : 'Unlock limit reached'),
-        h('span', { class: 'dim' }, `${p.locked} locked. A player can have 60 matches unlocked in all.`)) : '';
+        h('button', { type: 'button', class: 'unlock big', disabled: !p.canUnlock, onclick: () => unlock(p.id, { count: 10 }) }, `Unlock the next ${Math.min(10, p.locked)}`),
+        p.locked > 10 ? h('button', { type: 'button', class: 'unlock big', onclick: () => unlock(p.id, { count: p.locked }) }, `Unlock all ${p.locked}`) : '',
+        h('span', { class: 'dim' }, `${p.locked} locked. Each unlocked match is downloaded and read in turn.`)) : '';
     if (!busy && !p.working && !keys && !downloads) return panel(null, h('p', { class: 'collecting still', role: 'status' }, `All caught up. ${ready} ${ready === 1 ? 'match is' : 'matches are'} ready.`), unlockRow);
     const now = p.working ? `${p.working.phase === 'reading' ? 'Reading' : 'Downloading'} match No. ${p.working.id} now` : busy ? 'Waiting for the next turn' : 'Nothing in progress';
     return panel('Collecting', h('div', { class: 'queues' },

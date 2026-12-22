@@ -96,18 +96,26 @@ The site has a front desk with one search box. It takes a match id (or its first
 
 Visitors never receive a list of players, the friends page is only served to the PC running the site, and the text search engines see names nobody.
 
-### Adding a player, locked matches and the two queues
-Search a Steam id (or the custom name of a Steam profile) the site does not have and it offers to add them. It checks there is a Deadlock match from the last 30 days, saves their history, and the player's file opens at once with every normal-mode match from those 30 days: hero, K/D/A, result, length. The newest 12 are unlocked; the rest are **locked** until someone presses Unlock (one match, or the next 12, up to 60 per player).
+### Followed players, visitors, locked matches and the two queues
+There are two kinds of player. **Followed** players are the ones listed in `players.json` or added in the control room (you and your friends): their new matches are found every 5 minutes and collected automatically, first in line, never expired. **Visitors** are anyone who searched a Steam id (or the custom name of a Steam profile) the site did not have and pressed Add.
+
+Adding a visitor checks there is a Deadlock match from the last 30 days, saves their history, and their player's file opens at once with every normal-mode match from those 30 days: hero, K/D/A, result, length. The newest 10 are collected; the rest are **locked** until someone presses Unlock (one match, the next 10, or all of them). A visitor's history is refreshed every 10 minutes while someone has their page open or looked at it in the last day, otherwise once a day, and new matches appear as locked cards.
+
+A match can also be added by its number: search a match id the site does not have and choose "Add this match". The site checks it exists at deadlock-api, queues it, and its page opens by itself when the replay has been read.
 
 An unlocked match goes through two queues that run side by side and are both counted on the page and in the control room:
-1. **Key queue:** the match needs a replay key. It asks deadlock-api's database (no real limit) and keeps deadlock-api's Steam lookups (3 an hour) for the newest. A key usually appears within minutes of a match ending.
+1. **Key queue** (looked at every 20 seconds): the match needs a replay key. It asks deadlock-api's database (no real limit) and keeps deadlock-api's Steam lookups (3 an hour) for matches visitors asked for, in the order they asked, then the newest. A key usually appears within minutes of a match ending.
 2. **Download queue:** the key is known; replays are downloaded and read one at a time.
 
-Priority, highest first: the PC's own matches from the last 24 hours, then matches visitors unlocked, then the PC's older ones, then upgrades. Added players never delay the PC's own matches.
+Priority in the download queue, highest first: the PC's own matches from the last 24 hours, then matches visitors unlocked, then the PC's older ones, then upgrades. Added players never delay the PC's own matches.
 
 The PC's own matches do not use the Steam bot for keys: run [deadlock-api-ingest](https://github.com/deadlock-api/deadlock-api-ingest) on the PC (see above) and the keys reach deadlock-api's database by themselves. To let the bot ask for keys too, set the `botKeys` setting to `true`.
 
-Limits are in `replay/track.mjs`: 3 added players a day per address, 40 a day in all, 300 in all; 10 unlock clicks a day per address and 400 matches a day in all; nothing new when the data drive has under 30 GB free. The `Origin` of the request must be the site itself.
+A match that only visitors asked for (no followed player in it) and nobody has opened for 14 days loses its data, as long as Valve still has the replay (28 days), and asking for it again queues it afresh. The `expireDays` setting changes the 14, and 0 turns this off.
+
+Limits are in `replay/track.mjs`: 3 added players a day per address, 40 a day in all, 300 in all; 150 unlocked matches a day per address and 400 a day in all (a big request is cut down to what is left, not refused); nothing new when the data drive has under 30 GB free. The `Origin` of the request must be the site itself.
+
+The player's file and its records (form, hero table, bests, streaks, when they play) come from the player's match history, which covers every match of the last 30 days. They do not need a replay. Damage, items, parries and the map need the replay, so they exist only for matches marked Ready.
 
 To leave someone out of the site: `node replay/hide.mjs <account id or Steam profile link>` (add `--undo` to show them again, `--list` to see who is hidden). They disappear from the search, their name is masked inside every match, and matches are no longer listed for them. The site notices within about 15 seconds. The footer links to a "Remove my data" issue for anyone who asks.
 

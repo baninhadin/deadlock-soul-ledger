@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.9.0] - 2026-12-22
+Easier to read, easier to add.
+
+- **Match pages fit the screen:** a slimmer masthead, smaller hero faces and section titles, the stat box beside the match line, and choosing a tab scrolls so the tabs sit at the top with the content right under them. Every tab's first screen is a full view instead of a poster that runs off the bottom
+- **Add a match by its number:** search a match id the site does not have and choose "Add this match". Its page waits and opens by itself when the replay has been read. A number that could be a match or a player (for example 158544856) now offers both
+- **Unlocking:** no cap per player, a limit of 150 matches a day per address instead of 10 clicks, "Unlock all", and the first batch is 10 instead of 12. A big request is cut down to what is left of the daily limits
+- **Steam key lookups** go to matches visitors asked for first, in the order they asked, then the newest
+- **Polling:** followed players every 5 minutes; a visitor someone is looking at every 10 minutes, otherwise daily. New matches show up as locked cards
+- **Expiry:** matches only visitors asked for and nobody opened for 14 days lose their data while Valve still has the replay; asking again queues them afresh
+- **Player page:** records (most kills, assists, best KDA, most souls, best souls a minute, longest match), streaks, sessions and a when-they-play heatmap, all from the match history. The page and the Friends tab now say which figures need a replay
+- Fixes: wording said "three weeks" where it is 30 days; history older than 30 days no longer shows as locked; a busy match service says so
+
 ## [0.8.0] - 2026-12-22
 Try it without any data.
 

@@ -11,10 +11,16 @@ export const notice = (tone, title, text) => h('span', { class: `note-box tone-$
 
 function describe(item) {
     if (item.type === 'hint') return notice(item.tone, item.title, item.text);
+    if (item.type === 'newmatch') {
+        return h('span', { class: 'f-row' }, h('span', { class: 'f-face f-plus' }, '+'),
+            h('span', { class: 'f-text' }, h('strong', {}, `Match No. ${item.id}`, h('em', {}, ' not on the site yet')),
+                h('span', {}, 'Add this match. Its replay is fetched when a key exists, and it opens here once it has been read')),
+            h('span', { class: 'f-kind f-chip' }, 'Add match'));
+    }
     if (item.type === 'unknown') {
         return h('span', { class: 'f-row' }, h('span', { class: 'f-face f-plus' }, '+'),
             h('span', { class: 'f-text' }, h('strong', {}, item.via ? `Steam profile "${item.via}"` : `Steam id ${item.id}`, h('em', {}, item.via ? ` Steam id ${item.id}, not on the site yet` : ' not on the site yet')),
-                h('span', {}, 'Add this player and their matches from the last three weeks are collected. It can take a while')),
+                h('span', {}, 'Add this player as a Steam id. Their matches from the last 30 days are listed, and the newest ten are collected')),
             h('span', { class: 'f-kind f-chip' }, 'Add player'));
     }
     if (item.type === 'player' && item.tracking) {
@@ -69,7 +75,7 @@ export function finder(input, list, { search, onPick }) {
     /** what to say when there is nothing to show: what happened and what to do about it, never just "failed" */
     const nothing = text => {
         if (/^\d{1,3}$/.test(text)) return ['info', 'Keep typing', 'A match id has nine digits. Paste more of it, or a Steam id.'];
-        if (/^\d{4,}$/.test(text)) return ['info', 'No match like that here yet', 'No stored match starts with those digits. If it is a Steam id, paste the whole number.'];
+        if (/^\d{4,}$/.test(text)) return ['info', 'No match like that here yet', 'No stored match starts with those digits. Paste the whole match id to add it, or a Steam id for a player.'];
         if (/^[A-Za-z0-9_-]{2,64}$/.test(text)) return ['info', `No Steam profile called "${text}"`, 'This looks up Steam custom names, the part after steamcommunity.com/id/. Check the spelling, or paste the whole profile link.'];
         if (steamLink(text)) return ['info', 'Nothing for that link', 'Paste a profile link like steamcommunity.com/profiles/765\u2026 or steamcommunity.com/id/yourname.'];
         return ['info', 'Not something we can look up', 'Type a match id, a Steam id, a Steam profile link, or just the custom name from one, like Puppil from steamcommunity.com/id/Puppil.'];
@@ -112,7 +118,12 @@ export function finder(input, list, { search, onPick }) {
             event.preventDefault();
             mark((active + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length);
         } else if (event.key === 'Enter') {
-            if (!list.hidden && items.length && (input.value.trim() || active >= 0)) { event.preventDefault(); pick(items[Math.max(0, active)]); }
+            if (!list.hidden && items.length && (input.value.trim() || active >= 0)) {
+                event.preventDefault();
+                // adding a player or a match changes things: with more than one choice, Enter waits until one is picked with the arrows or the mouse
+                if (active < 0 && items.length > 1 && (items[0].type === 'newmatch' || items[0].type === 'unknown')) return;
+                pick(items[Math.max(0, active)]);
+            }
         } else if (event.key === 'Escape') close();
     });
     /** an empty box shows what was picked last time */

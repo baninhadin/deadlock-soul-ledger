@@ -22,12 +22,11 @@ const TEMP = join(OUT, 'downloads');
 
 const STEAM_KEYS_PER_HOUR = 3;          // the API's limit for keys it has to ask Steam for, without an API key
 const MIN_FREE_GB = 15;
-const VISITORS_PER_ROUND = 3;
+const VISITORS_PER_ROUND = 4;
 const RETRY_NO_KEY_MS = 3600e3;        // asking the database is free; only Steam is capped (3 an hour), and that is counted separately
 // a dropped connection is usually gone on the next try: wait 10 min, then 1 h, then 6 h, then daily, until the replay is too old
 const retryAfterFailure = tries => Date.now() + Math.min(24 * 3600e3, 10 * 60e3 * 6 ** Math.max(0, tries - 1));
-const HISTORY_EVERY_MS = 10 * 60e3;            // a match you just finished shows up in the history within minutes
-const HISTORY_WHILE_WAITING_MS = 3 * 60e3;     // with matches waiting for keys, find new ones within 3 minutes
+const HISTORY_EVERY_MS = 5 * 60e3;             // a match you just finished shows up in the history within minutes: look every five
 const RETRY_NEW_MATCH_MS = 5 * 60e3;           // a key may be uploaded any minute after a match, so look often for the first day
 const ONLY_ASK_STEAM_YOUNGER_THAN_S = 21 * 86400;
 const REPLAYS_KEPT_S = 33 * 86400;        // Valve's copy is gone after about a month (the oldest we ever fetched was 30.6 days); keys from Steam stop at 21 days
@@ -199,7 +198,10 @@ export function createFetcher(log, { bot } = {}) {
         }
         // players a visitor added: a few a round, only to keep their history fresh. Which matches get downloaded is up to whoever unlocks them.
         const now = Date.now();
-        const due = listPlayers().filter(p => p.source === 'visitor' && (p.checked_at === 0 || (p.checked_at < now - 24 * 3600e3 && p.requested_at > now - 7 * 86400e3))).slice(0, VISITORS_PER_ROUND);
+        // a visitor someone looked at in the last day is checked every 10 minutes (new matches appear as locked cards); one seen this week, daily
+        const due = listPlayers().filter(p => p.source === 'visitor' && (p.checked_at === 0
+            || (p.requested_at > now - 24 * 3600e3 && p.checked_at < now - 10 * 60e3)
+            || (p.requested_at > now - 7 * 86400e3 && p.checked_at < now - 24 * 3600e3))).sort((a, b) => a.checked_at - b.checked_at).slice(0, VISITORS_PER_ROUND);
         for (const player of due) {
             try {
                 const history = (await getJson(`${API}/players/${player.account_id}/match-history`)).filter(m => m.game_mode === undefined || m.game_mode === 1);
@@ -330,8 +332,7 @@ export function createFetcher(log, { bot } = {}) {
         while (!stopped) {
             try {
                 if (status.paused) { phase('paused'); await idle(5000); continue; }
-                const waiting = db.prepare("SELECT COUNT(*) n FROM matches WHERE status IN ('no_key', 'queued', 'failed') AND started > ?").get(Date.now() - 21 * 86400e3).n;
-                if (refreshNow || Date.now() - status.lastRefresh > (waiting ? HISTORY_WHILE_WAITING_MS : HISTORY_EVERY_MS)) await refresh();
+                if (refreshNow || Date.now() - status.lastRefresh > HISTORY_EVERY_MS) await refresh();
                 if (statfsSync(OUT).bavail * statfsSync(OUT).bsize < MIN_FREE_GB * 2 ** 30) { phase('stopped: less than 15 GB free'); await idle(10 * 60e3); continue; }
                 // off by default: downloads and low-priority reading run while you play. Set the 'pauseWhilePlaying' setting to true to hold them.
                 if (getMeta('pauseWhilePlaying', false) && await gameRunning()) { phase('waiting: Deadlock is running'); await idle(60000); continue; }

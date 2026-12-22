@@ -37,7 +37,7 @@ db.exec(`
     CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `);
 // columns added later: the data version of the full extract (0 = only the old summary, -1 = cannot be upgraded any more), and the replay key
-for (const [name, definition] of [['card', "TEXT NOT NULL DEFAULT ''"], ['rich', 'INTEGER NOT NULL DEFAULT 0'], ['replay_url', "TEXT NOT NULL DEFAULT ''"], ['key_source', "TEXT NOT NULL DEFAULT ''"], ['key_at', 'INTEGER NOT NULL DEFAULT 0']]) {
+for (const [name, definition] of [['card', "TEXT NOT NULL DEFAULT ''"], ['rich', 'INTEGER NOT NULL DEFAULT 0'], ['replay_url', "TEXT NOT NULL DEFAULT ''"], ['key_source', "TEXT NOT NULL DEFAULT ''"], ['key_at', 'INTEGER NOT NULL DEFAULT 0'], ['asked_at', 'INTEGER NOT NULL DEFAULT 0'], ['seen_at', 'INTEGER NOT NULL DEFAULT 0']]) {
     if (!db.prepare('PRAGMA table_info(matches)').all().some(c => c.name === name)) db.exec(`ALTER TABLE matches ADD COLUMN ${name} ${definition}`);
 }
 
@@ -184,15 +184,17 @@ export function saveMatch(id, text, note = '', richText = '') {
 // ---- the fetch queue ----
 /** Records what the players' histories say; keeps the state of matches already known. */
 export function noteWanted(entries) {
-    const insert = db.prepare(`INSERT INTO matches (id, started, status, friends, rank) VALUES (?, ?, 'queued', ?, ?)
-        ON CONFLICT(id) DO UPDATE SET friends = excluded.friends, rank = excluded.rank, started = CASE WHEN matches.started = 0 THEN excluded.started ELSE matches.started END`);
+    // asked_at: when a visitor first asked for the match. Those that were asked for get the scarce Steam key lookups first, in the order asked
+    const insert = db.prepare(`INSERT INTO matches (id, started, status, friends, rank, asked_at) VALUES (?, ?, 'queued', ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET friends = excluded.friends, rank = excluded.rank, started = CASE WHEN matches.started = 0 THEN excluded.started ELSE matches.started END,
+            asked_at = CASE WHEN matches.asked_at = 0 THEN excluded.asked_at ELSE matches.asked_at END`);
     db.exec('BEGIN');
     try {
         // a match someone else asked for earlier keeps them: a round only knows the players it looked at
         const known = db.prepare('SELECT friends FROM matches WHERE id = ?');
         for (const e of entries) {
             const friends = [...new Set([...JSON.parse(known.get(e.id)?.friends || '[]').map(Number), ...e.friends.map(Number)])];
-            insert.run(e.id, e.started * 1000, JSON.stringify(friends), e.rank);
+            insert.run(e.id, e.started * 1000, JSON.stringify(friends), e.rank, e.asked || 0);
         }
         db.exec('COMMIT');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
@@ -209,9 +211,38 @@ export const nextToFetch = now => {
         ORDER BY (status = 'read') ASC, CASE WHEN rank < ${VISITOR_RANK} AND started > ? THEN 0 WHEN rank >= ${VISITOR_RANK} THEN 1 ELSE 2 END ASC,
                  CASE WHEN started > ? THEN -started WHEN status = 'read' THEN started ELSE rank END LIMIT 1`, now, upgrade, day, day);
 };
-/** The matches waiting for a key that may use the scarce Steam lookups: the owner's from the last two days first, then the newest. */
+/** The matches waiting for a key that may use the scarce Steam lookups: what visitors asked for first, in the order they asked,
+ *  then the owner's from the last two days, then the newest. */
 export const newestWaiting = (since, owner, limit = 3) => all(`SELECT id FROM matches WHERE status IN ('no_key', 'queued', 'failed') AND started > ?
-    ORDER BY (started > ? AND EXISTS (SELECT 1 FROM json_each(friends) WHERE value = ?)) DESC, started DESC LIMIT ?`, since, Date.now() - 48 * 3600e3, owner ?? 0, limit).map(r => r.id);
+    ORDER BY (asked_at > 0) DESC, asked_at ASC, (started > ? AND EXISTS (SELECT 1 FROM json_each(friends) WHERE value = ?)) DESC, started DESC LIMIT ?`, since, Date.now() - 48 * 3600e3, owner ?? 0, limit).map(r => r.id);
+/** A match someone asked for by its number, whoever played in it. Waits in the key queue like any unlocked match. */
+export function requestMatch(id, startedSeconds) {
+    // everyone in it who has the match in their history gets it as an unlocked, queued card on their page
+    const accounts = all('SELECT account_id FROM history WHERE match_id = ?', id).map(r => Number(r.account_id));
+    noteWanted([{ id, started: startedSeconds, friends: accounts, rank: VISITOR_RANK + (2e9 - startedSeconds) + 1, asked: Date.now() }]);
+    run('UPDATE history SET unlocked = 1 WHERE match_id = ?', id);
+}
+/** Someone opened this match: remembered (at most once an hour) so matches nobody looks at can expire. */
+export const touchSeen = id => run('UPDATE matches SET seen_at = ? WHERE id = ? AND seen_at < ?', Date.now(), id, Date.now() - 3600e3);
+
+/** Matches only visitors unlocked or asked for, not opened for `days` days and still young enough to be fetched again, lose their data (summary, full extract, slices).
+ *  What the site follows is never removed. Asking for one again queues it afresh. Returns the ids removed. `core` is the set of followed account ids. */
+export function expireVisitorMatches(core, { days = 14, now = Date.now(), dryRun = false } = {}) {
+    const idle = now - days * 86400e3, refetchable = now - 28 * 86400e3;
+    const gone = [];
+    for (const r of all(`SELECT id, who, friends, started, read_at, seen_at FROM matches WHERE status = 'read' AND read_at > 0 AND started > ? AND MAX(seen_at, read_at) < ?`, refetchable, idle)) {
+        const people = [...Object.keys(JSON.parse(r.who || '{}')), ...JSON.parse(r.friends || '[]')].map(String);
+        if (people.some(a => core.has(a))) continue;
+        gone.push(r.id);
+    }
+    if (dryRun) return gone;
+    for (const id of gone) {
+        for (const file of [blobPath(id), richPath(id), ...[...SLICES, ...OPTIONAL_SLICES].map(name => slicePath(id, name))]) rmSync(file, { force: true });
+        run('DELETE FROM matches WHERE id = ?', id);
+        run('UPDATE history SET unlocked = 0 WHERE match_id = ?', id);
+    }
+    return gone;
+}
 /** A match of the person who plays on this PC, learned from the game's own log. Keeps what is already known. */
 export const noteOwnMatch = (id, started, retryAfter, ownAccount) =>
     run(`INSERT INTO matches (id, started, status, friends, rank, retry_after) VALUES (?, ?, 'queued', ?, 1, ?)
@@ -238,7 +269,6 @@ export const readMatches = () => all(`SELECT id, started, who, size, read_at, cu
 /** Fetch order: everything the PC itself follows comes first. Matches a visitor unlocked get this plus their age. */
 export const VISITOR_RANK = 5e12;
 export const HISTORY_DAYS = 30;                // Valve deletes replays after about a month
-export const UNLOCK_PER_PLAYER = 60;
 
 /** Keep what a player's history says (new rows, and fresh figures for old ones), without touching which are unlocked. */
 export function saveHistory(accountId, rows) {
@@ -249,30 +279,30 @@ export function saveHistory(accountId, rows) {
     db.exec('BEGIN');
     try {
         for (const m of rows) if (m.start_time > since) put.run(accountId, m.match_id, m.start_time, m.hero_id ?? 0, m.player_team ?? 0, m.match_result ?? 0, m.player_kills ?? 0, m.player_deaths ?? 0, m.player_assists ?? 0, m.net_worth ?? 0, m.match_duration_s ?? 0);
+        db.prepare('DELETE FROM history WHERE account_id = ? AND started < ?').run(accountId, since);     // older than 30 days: Valve's replay is gone
         db.exec('COMMIT');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
 }
-export const historyOf = accountId => all('SELECT * FROM history WHERE account_id = ? ORDER BY started DESC', accountId);
+export const historyOf = accountId => all('SELECT * FROM history WHERE account_id = ? AND started > ? ORDER BY started DESC', accountId, Date.now() / 1000 - HISTORY_DAYS * 86400);
 export const unlockedCount = accountId => one('SELECT COUNT(*) n FROM history WHERE account_id = ? AND unlocked = 1', accountId).n;
 
 /** Unlock matches of a player: the newest `count` that are still locked, or the given ids. Each joins the fetch queue behind everything the PC follows.
- *  Returns how many were unlocked; stops at the per-player cap. */
+ *  There is no cap per player; the daily limits per address and for the whole site are checked before this is called. */
 export function unlockMatches(accountId, { count = 0, ids = [] } = {}) {
-    const room = Math.max(0, UNLOCK_PER_PLAYER - unlockedCount(accountId));
     const since = Date.now() / 1000 - HISTORY_DAYS * 86400;
     let rows = all('SELECT match_id, started FROM history WHERE account_id = ? AND unlocked = 0 AND started > ? ORDER BY started DESC', accountId, since);
     if (ids.length) rows = rows.filter(r => ids.includes(String(r.match_id)));
-    rows = rows.slice(0, Math.min(room, ids.length || count));
+    rows = rows.slice(0, ids.length || count);
     const known = db.prepare('SELECT status FROM matches WHERE id = ?'), mark = db.prepare('UPDATE history SET unlocked = 1 WHERE account_id = ? AND match_id = ?');
     const toQueue = [];
     for (const r of rows) {
         const have = known.get(r.match_id);
         // a match the site already has (read, or set aside) only needs marking; the rest are queued
-        if (!have || !['read', 'excluded'].includes(have.status)) toQueue.push({ id: r.match_id, started: r.started, friends: [accountId], rank: VISITOR_RANK + (2e9 - r.started) + 1 });
+        if (!have || !['read', 'excluded'].includes(have.status)) toQueue.push({ id: r.match_id, started: r.started, friends: [accountId], rank: VISITOR_RANK + (2e9 - r.started) + 1, asked: Date.now() });
         mark.run(accountId, r.match_id);
     }
     if (toQueue.length) noteWanted(toQueue);
-    return { unlocked: rows.length, capped: rows.length < (ids.length || count) && room <= rows.length };
+    return { unlocked: rows.length };
 }
 /** Matches that are asked for and have no key yet: the key queue. Oldest asked first inside each priority. */
 export const keylessWaiting = (now, limit = 15) => all(`SELECT id, started, status FROM matches

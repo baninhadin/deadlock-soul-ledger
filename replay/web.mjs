@@ -6,9 +6,9 @@ import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { brotliCompress, brotliDecompress, constants, gzip, brotliDecompressSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { accountIdFrom, buildIndex, matchOut, playerOut, suggest, vanityFrom } from './search.mjs';
+import { accountIdFrom, buildIndex, matchOut, offerNewMatch, playerOut, suggest, vanityFrom } from './search.mjs';
 import { mayTrack, mayUnlock } from './track.mjs';
-import { HISTORY_DAYS, OUT, UNLOCK_PER_PLAYER, addPlayer, getMeta, historyOf, markChecked, saveHistory, setMeta, twoQueues, unlockMatches, unlockedCount, hasSlice, hasSlices, listPlayers, touchPlayer, pendingMatches, readBlobCompressed, readMatch, readMatches, readSliceCompressed } from './store.mjs';
+import { HISTORY_DAYS, OUT, addPlayer, requestMatch, touchSeen, getMeta, historyOf, markChecked, saveHistory, setMeta, twoQueues, unlockMatches, hasSlice, hasSlices, listPlayers, touchPlayer, pendingMatches, readBlobCompressed, readMatch, readMatches, readSliceCompressed } from './store.mjs';
 import { buildFriends, digestMatch } from './friends.mjs';
 
 export const SITE = 'https://deadlock.tole.lol';
@@ -231,6 +231,7 @@ function renderPage(template, matchId) {
         .replace(/(<meta property="og:url" content=")[^"]*"/, `$1${url}"`)
         .replace(/(<meta property="og:image" content=")[^"]*"/, (all, start) => { const art = m && heroCard(Object.values(m.who)[0]?.[0]); return art ? `${start}${SITE}/${art}"` : all; })
         .replace(/(<link rel="canonical" href=")[^"]*"/, `$1${url}"`)
+        .replace('<body>', m ? '<body data-page="match">' : '<body>')
         .replace('<!--ssr-->', `<section class="ssr"><h2>${m ? `Match No. ${m.id}` : 'Latest editions'}</h2><p>${escapeHtml(blurb)}</p><ul>${recent}</ul></section>`)
         // the match the page opens first is requested while the script is still downloading
         .replace('</head>', `<link rel="preload" as="fetch" href="${first ? `/api/match/${first}` : '/api/recent'}" crossorigin>\n</head>`);
@@ -259,14 +260,13 @@ function playerFile(l, playerId, tracked, now) {
     const recent = history.length ? { games: history.length, wins: history.filter(r => r.result === r.team).length, last: Math.max(...history.map(r => r.started)) * 1000, top: [...heroes].sort((a, b) => b[1] - a[1]).slice(0, 3) } : null;
     const active = pending.filter(m => m.status !== 'expired');
     const mine = job && active.find(m => String(m.id) === String(job.id));
-    const room = Math.max(0, UNLOCK_PER_PLAYER - unlockedCount(Number(playerId)));
     return {
         ...(found ? playerOut(found) : { type: 'player', id: playerId, name: '', games: 0, wins: 0, last: 0, top: [] }),
         visitor: tracked?.source === 'visitor', recent,
         tracking: tracked?.source === 'visitor' ? (!tracked.checked_at ? 'history' : active.length ? 'matches' : '') : '',
         working: mine ? { id: String(mine.id), phase: now.phase } : null,
         queues: { keys: active.filter(m => m.status === 'keying' || m.status === 'fresh').length, downloads: active.filter(m => m.status === 'queued' || m.status === 'working').length },
-        locked: locked.length, canUnlock: Math.min(room, locked.length), room,
+        locked: locked.length, canUnlock: locked.length,
         matches: [...pending, ...read, ...locked].sort((a, b) => b.started - a.started).slice(0, 400),
     };
 }
@@ -324,7 +324,7 @@ export function createWebHandler({ admin, health, fetcher }) {
             if (!isLocal(request) && !process.env.ADMIN_REMOTE) return finish(request, response, 404, notFound(url));
             return admin(request, response, target);
         }
-        if (request.method !== 'GET' && request.method !== 'HEAD' && !(request.method === 'POST' && (url === '/api/track' || url === '/api/unlock'))) return sendText(request, response, 405, 'Read only');
+        if (request.method !== 'GET' && request.method !== 'HEAD' && !(request.method === 'POST' && (url === '/api/track' || url === '/api/unlock' || url === '/api/match-add'))) return sendText(request, response, 405, 'Read only');
         const local = isLocal(request);
         const done = (status, content, control) => finish(request, response, status, content, control);
 
@@ -345,16 +345,44 @@ export function createWebHandler({ admin, health, fetcher }) {
                 const player = accountIdFrom(String(body.player || '').trim());
                 const mine = listPlayers().find(p => String(p.account_id) === player && p.source === 'visitor');
                 if (!player || !mine || hiddenAccounts().has(player)) return reply(422, { error: 'That player was not added through the site, so there is nothing to unlock.' });
-                const ids = body.match ? [String(body.match).replace(/\D/g, '')].filter(Boolean) : [], count = ids.length ? 0 : Math.min(12, Math.max(1, Math.floor(Number(body.count)) || 12));
+                const ids = body.match ? [String(body.match).replace(/\D/g, '')].filter(Boolean) : [], count = ids.length ? 0 : Math.min(500, Math.max(1, Math.floor(Number(body.count)) || 10));
                 const counted = getMeta('unlockDay', { day, n: 0 });
-                const verdict = local ? { ok: true } : mayUnlock({ byIp: unlockTimes.get(address) || [], today: counted.day === day ? counted.n : 0, count: ids.length || count, freeGb });
+                const verdict = local ? { ok: true, allow: ids.length || count } : mayUnlock({ byIp: unlockTimes.get(address) || [], today: counted.day === day ? counted.n : 0, count: ids.length || count, freeGb });
                 if (!verdict.ok) return reply(verdict.status, { error: verdict.reason });
-                const result = unlockMatches(Number(player), { count, ids });
-                if (!result.unlocked) return reply(200, { ok: true, unlocked: 0, capped: result.capped, note: result.capped ? `This player is at the limit of ${UNLOCK_PER_PLAYER} unlocked matches.` : 'Nothing left to unlock.' });
-                if (!local) { unlockTimes.set(address, [...(unlockTimes.get(address) || []).filter(t => Date.now() - t < 86400e3), Date.now()]); setMeta('unlockDay', { day, n: (counted.day === day ? counted.n : 0) + result.unlocked }); }
+                const result = unlockMatches(Number(player), { count: Math.min(count, verdict.allow), ids: ids.slice(0, verdict.allow) });
+                if (!result.unlocked) return reply(200, { ok: true, unlocked: 0, note: 'Nothing left to unlock.' });
+                const limited = result.unlocked >= verdict.allow && verdict.allow < (ids.length || count);      // cut short by a daily limit, not just out of matches
+                if (!local) { unlockTimes.set(address, [...(unlockTimes.get(address) || []).filter(t => Date.now() - t < 86400e3), ...Array(result.unlocked).fill(Date.now())]); setMeta('unlockDay', { day, n: (counted.day === day ? counted.n : 0) + result.unlocked }); }
+                result.limited = limited;
                 cachedLists.at = 0;
                 fetcher?.refreshNow();
                 return reply(200, { ok: true, ...result });
+            }
+            // a visitor asks for one match by its number, whoever played in it: checked at deadlock-api, then queued ahead of the newest matches for the Steam lookups
+            if (url === '/api/match-add') {
+                const id = String(body.id || '').replace(/\D/g, '');
+                if (!/^\d{6,10}$/.test(id)) return reply(422, { error: 'That is not a match id. Match ids are the number in Deadlock\u2019s match history.' });
+                if (lists().index.byId.has(id)) return reply(200, { ok: true, id, already: 'read' });
+                if (pendingMatches().some(m => String(m.id) === id)) return reply(200, { ok: true, id, already: 'queued' });
+                const counted = getMeta('unlockDay', { day, n: 0 });
+                const verdict = local ? { ok: true, allow: 1 } : mayUnlock({ byIp: unlockTimes.get(address) || [], today: counted.day === day ? counted.n : 0, count: 1, freeGb });
+                if (!verdict.ok) return reply(verdict.status, { error: verdict.reason });
+                let info;
+                try {
+                    const answer = await fetch(`https://api.deadlock-api.com/v1/matches/${id}/metadata`, { headers: { 'User-Agent': 'soul-ledger/1.0' }, signal: AbortSignal.timeout(15000) });
+                    if (answer.status === 404) return reply(404, { error: 'No Deadlock match with that id was found. If it ended in the last few minutes, try again soon.' });
+                    if (answer.status === 429) return reply(503, { error: 'The match service is busy right now. Try again in a minute.' });
+                    if (!answer.ok) return reply(502, { error: 'The match service did not answer. Try again in a minute.' });
+                    info = (await answer.json())?.match_info;
+                } catch { return reply(502, { error: 'The match service did not answer. Try again in a minute.' }); }
+                if (!info?.start_time) return reply(502, { error: 'The match service sent something unexpected. Try again in a minute.' });
+                if (info.game_mode !== 1 || info.bot_difficulty) return reply(422, { error: 'Only normal matches are kept. That one is a bot or side-mode match.' });
+                if (info.start_time < Date.now() / 1000 - HISTORY_DAYS * 86400) return reply(422, { error: 'That match is older than 30 days. Valve has deleted its replay.' });
+                requestMatch(Number(id), info.start_time);
+                if (!local) { unlockTimes.set(address, [...(unlockTimes.get(address) || []).filter(t => Date.now() - t < 86400e3), Date.now()]); setMeta('unlockDay', { day, n: (counted.day === day ? counted.n : 0) + 1 }); }
+                cachedLists.at = 0;
+                fetcher?.refreshNow();
+                return reply(200, { ok: true, id });
             }
             if (url !== '/api/track') return reply(404, { error: 'Not found.' });
 
@@ -370,7 +398,7 @@ export function createWebHandler({ admin, health, fetcher }) {
             const counted = getMeta('trackDay', { day, n: 0 });
             const verdict = local ? { ok: true } : mayTrack({ byIp: trackTimes.get(address) || [], today: counted.day === day ? counted.n : 0, visitors: listPlayers().filter(p => p.source === 'visitor').length, freeGb });
             if (!verdict.ok) return reply(verdict.status, { error: verdict.reason });
-            // is there anyone by that id, with a match in the last three weeks (older replays have no keys left)?
+            // is there anyone by that id, with a match in the last 30 days (Valve deletes older replays)?
             let history;
             try { history = await fetch(`https://api.deadlock-api.com/v1/players/${id}/match-history`, { headers: { 'User-Agent': 'soul-ledger/1.0' }, signal: AbortSignal.timeout(15000) }); }
             catch { return reply(502, { error: 'The match history service did not answer. Try again in a minute.' }); }
@@ -378,13 +406,13 @@ export function createWebHandler({ admin, health, fetcher }) {
             if (!history.ok) return reply(502, { error: 'The match history service did not answer. Try again in a minute.' });
             const matches = await history.json().catch(() => []);
             if (!Array.isArray(matches) || !matches.length) return reply(422, { error: 'No Deadlock matches were found for that id.' });
-            if (!matches.some(m => m.start_time > Date.now() / 1000 - 21 * 86400)) return reply(422, { error: 'That player has no matches from the last three weeks. Valve deletes replays after about a month, so there is nothing left to read.' });
+            if (!matches.some(m => m.start_time > Date.now() / 1000 - HISTORY_DAYS * 86400)) return reply(422, { error: 'That player has no matches from the last 30 days. Valve deletes replays after about a month, so there is nothing left to read.' });
             addPlayer(Number(id), `Player ${id}`, 'visitor');
             touchPlayer(Number(id));
-            // their last 30 days are listed at once (locked), and the newest twelve are unlocked so the file starts filling
+            // their last 30 days are listed at once (locked), and the newest ten are unlocked so the file starts filling
             saveHistory(Number(id), matches.filter(m => m.game_mode === undefined || m.game_mode === 1));
             markChecked(Number(id));
-            unlockMatches(Number(id), { count: 12 });
+            unlockMatches(Number(id), { count: 10 });
             if (!local) { trackTimes.set(address, [...(trackTimes.get(address) || []).filter(t => Date.now() - t < 86400e3), Date.now()]); setMeta('trackDay', { day, n: (counted.day === day ? counted.n : 0) + 1 }); }
             cachedLists.at = 0;
             fetcher?.refreshNow();
@@ -448,6 +476,8 @@ export function createWebHandler({ admin, health, fetcher }) {
                     const tracked = listPlayers().some(p => String(p.account_id) === account);
                     found.push(tracked ? { type: 'player', id: account, name: '', games: 0, wins: 0, last: 0, top: [], tracking: true } : { type: 'unknown', id: account });
                 }
+                // a number of match-id length that is not a stored match could still be one: offer to add it, before the guess that it is a player
+                if (!custom) offerNewMatch(found, typed);
                 // say which Steam profile name the result came from, so a stranger with the same name is not taken for someone else
                 if (custom) for (const r of found) if (r.type === 'player' || r.type === 'unknown') r.via = custom;
                 return found;
@@ -487,6 +517,7 @@ export function createWebHandler({ admin, health, fetcher }) {
         }
         const id = /^\/api\/match\/(\d{1,12})$/.exec(url)?.[1];
         const known = id && (local ? lists().everyId : lists().byId).get(id);
+        if (known && !local) touchSeen(Number(id));    // opened by a visitor: this match is not idle (the owner's own looking does not count)
         if (known && !local && hiddenAccounts().size) {
             // someone in this match asked to be left out: their name is replaced before it leaves
             const hidden = hiddenAccounts(), row = lists().everyId.get(id);
