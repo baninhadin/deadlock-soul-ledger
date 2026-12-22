@@ -69,6 +69,13 @@ Everyone's matches resolve faster when more people feed deadlock-api's database.
 
 Never paste a Steam password into any website, ours included. Neither tool needs one on a web page.
 
+## Try it with no data
+```
+cd replay && npm ci && cd ..
+node replay/demo.mjs
+```
+Open http://127.0.0.1:8127/?match=154545384. It is a private copy of the site (in `out/demo`) with one anonymised 24-minute match: every tab works, with no replay, key or Steam account needed. Hero portraits are Valve's and are not in the repo, so you see names instead. `node replay/demo.mjs --reset` starts over.
+
 ## Running it yourself
 Needs Node 22+, Python 3, and a Deadlock install (for the art).
 

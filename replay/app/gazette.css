@@ -697,3 +697,4 @@ button.unlock:disabled { opacity: .5; cursor: not-allowed; }
 .sort-label { align-self: center; font: 700 11px var(--head); letter-spacing: .1em; text-transform: uppercase; }
 .more-row { display: flex; align-items: center; gap: 12px; margin: 12px 0 0; }
 @media (max-width: 700px) { .hero-table { font-size: 13px; } .hero-table th, .hero-table td { padding: 5px 5px; } .panel:has(.hero-table) { overflow-x: auto; } }
+img.missing { visibility: hidden; }

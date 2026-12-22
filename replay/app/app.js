@@ -328,7 +328,8 @@ async function start() {
 // an image that failed (a dropped connection, a restart on the server) gets one more try instead of staying broken
 addEventListener('error', event => {
     const image = event.target;
-    if (!(image instanceof HTMLImageElement) || image.dataset.retried) return;
+    if (!(image instanceof HTMLImageElement)) return;
+    if (image.dataset.retried) { image.classList.add('missing'); return; }   // still broken after the second try (a copy without Valve's art): no broken-image icon
     image.dataset.retried = '1';
     setTimeout(() => { const src = image.getAttribute('src'); image.removeAttribute('src'); image.setAttribute('src', src); }, 1500);
 }, true);

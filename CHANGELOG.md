@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.0] - 2026-12-22
+Try it without any data.
+
+- `node replay/demo.mjs` opens a private copy of the site with one anonymised 24-minute match, so anyone can see every tab without replays, keys or a Steam account. A test keeps the sample anonymous
+- A copy without Valve's art no longer shows broken-image icons
+
 ## [0.7.0] - 2026-12-21
 Easier to find things.
 

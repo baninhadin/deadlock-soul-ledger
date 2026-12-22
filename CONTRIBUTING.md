@@ -3,9 +3,10 @@
 Small, focused pull requests are easiest to review.
 
 1. `cd replay && npm install`
-2. Make the change. The viewer is plain JavaScript in `replay/app/`, the reader and server are in `replay/`.
-3. `node replay/check.mjs` must pass. It checks every script parses, the Python compiles, the offline tests, and that the production bundle builds.
-4. For anything visual, look at it at desktop width and at phone width (390 px). `replay/smoke.mjs` and `replay/audit_layout.mjs` open every tab in a headless browser if you have `puppeteer-core` and a Chrome headless shell.
+2. `node replay/demo.mjs` opens a private copy of the site with an anonymised sample match, so you can see your change without any replays or keys.
+3. Make the change. The viewer is plain JavaScript in `replay/app/`, the reader and server are in `replay/`.
+4. `node replay/check.mjs` must pass. It checks every script parses, the Python compiles, the offline tests, and that the production bundle builds.
+5. For anything visual, look at it at desktop width and at phone width (390 px). `replay/smoke.mjs` and `replay/audit_layout.mjs` open every tab in a headless browser if you have `puppeteer-core` and a Chrome headless shell.
 
 Conventions
 - Commit messages: Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`), one logical change each.
