@@ -743,7 +743,7 @@ body[data-page="match"] .hint { margin: 2px 0 0; font-size: 12px; }
   body[data-page="match"] .lead-story .splash { font-size: clamp(24px, min(3.4vw, 6vh), 48px); }
   body[data-page="match"] .lead-story .deck { font-size: 15px; }
   body[data-page="match"] .columns { margin-bottom: 14px; }
-  body[data-page="match"] .columns figure > img:first-of-type { width: 100%; height: min(440px, max(150px, calc(var(--fit) - 340px))); object-fit: cover; object-position: 50% 20%; }
+  body[data-page="match"] .columns figure > img:first-of-type { width: 100%; height: min(440px, max(150px, calc(var(--fit) - 340px))); object-fit: contain; object-position: bottom; }
   body[data-page="match"] .panel .scroll { max-height: calc(var(--fit) - 60px); overflow: auto; }
   body[data-page="match"] .scroll table td, body[data-page="match"] .scroll table th { padding-block: clamp(1px, .3vh, 6px); }
   body[data-page="match"] .shop-scroll { max-height: calc(var(--fit) - 120px); }
@@ -762,3 +762,26 @@ body[data-page="match"] .hint { margin: 2px 0 0; font-size: 12px; }
   body[data-page="match"] .story.mapview .board svg { width: min(100%, max(220px, calc(var(--fit) - 40px))); }
   body[data-page="match"] .story .board svg { width: min(100%, max(220px, calc(var(--fit) - 190px))); }
 }
+
+/* the whole portrait shows: it is scaled down to the room, never cut */
+body[data-page="match"] .columns figure > img:first-of-type { object-fit: contain; object-position: bottom; }
+/* hero faces in the masthead: squarer tiles so the face is not cut at the forehead */
+@media (min-width: 701px) {
+  body[data-page="match"] .team { grid-template-columns: repeat(6, minmax(0, clamp(46px, 5.6vh, 68px))); justify-content: center; }
+  body[data-page="match"] #heroes { gap: clamp(16px, 4vw, 64px); }
+  body[data-page="match"] .pick { height: clamp(46px, 5.6vh, 68px); }
+  body[data-page="match"] .pick img { object-position: 50% 6%; }
+  body[data-page="match"] #nav button { padding-inline: 8px; }
+}
+.nav-focus { position: relative; display: flex; align-items: stretch; flex: 0 0 auto; box-shadow: -1px 0 0 var(--rule); }
+.focus-chip { display: flex; align-items: center; gap: 7px; border: 0; padding: 3px 10px; font: 700 13px var(--head); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+.focus-chip .face { width: 28px; height: 28px; }
+.focus-chip i { font-style: normal; font-size: 11px; }
+.focus-pop { position: absolute; right: 0; top: 100%; z-index: 45; display: grid; grid-template-columns: repeat(2, minmax(150px, 1fr)); gap: 0 14px; padding: 8px 10px; background: var(--paper); border: 3px double var(--rule); box-shadow: 6px 8px 0 var(--hair); }
+.focus-pop[hidden] { display: none; }
+.focus-team { display: grid; align-content: start; gap: 2px; }
+.focus-team > b { font: 700 11px var(--head); letter-spacing: .12em; text-transform: uppercase; color: var(--dim); padding: 2px 4px; }
+.focus-team button { display: flex; align-items: center; gap: 8px; border: 1.5px solid transparent; padding: 3px 6px; text-align: left; font: 600 13px var(--head); text-transform: uppercase; letter-spacing: .03em; }
+.focus-team button[aria-checked="true"] { border-color: var(--rule); background: var(--paper-dark); }
+.focus-team .face { width: 26px; height: 26px; }
+@media (max-width: 700px) { .nav-focus { display: none; } }

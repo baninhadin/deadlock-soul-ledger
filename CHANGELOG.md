@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.9.2] - 2026-12-22
+- The focused hero shows in the tab bar with a small menu to change it, so the hero faces in the masthead need not be scrolled back to
+- Portraits are never cut: they are scaled down to the room instead. The hero tiles in the masthead are squarer so a face is not cropped at the forehead
+
 ## [0.9.1] - 2026-12-22
 One screen per tab.
 

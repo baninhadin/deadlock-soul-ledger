@@ -1,4 +1,4 @@
-import { $, h, store, state, draw, tint, heroArt, teamName } from './core.js';
+import { $, h, store, state, draw, tint, heroArt, teamName, face } from './core.js';
 import { yourStory, section, ticker } from './press.js';
 import { matchPage } from './front.js';
 import { scoreboard, souls, damage } from './views-a.js';
@@ -55,6 +55,29 @@ function settle() {
 // grabbing the page stops the glide
 for (const kind of ['wheel', 'touchstart', 'keydown', 'mousedown']) addEventListener(kind, () => cancelAnimationFrame(glide), { passive: true });
 
+/** the focused hero in the tab bar, with a small menu to change it, so the hero faces up in the masthead need not be scrolled back to */
+function focusChip(m) {
+    const choose = x => { state.focus = x; store.set('player', m.players[x]); draw(); };
+    const menu = h('div', { class: 'focus-pop', hidden: true, role: 'radiogroup', 'aria-label': 'Focused hero' },
+        ['team_1', 'team_2'].map(team => h('div', { class: 'focus-team' }, h('b', {}, teamName(team)),
+            m.heroes.filter(x => m.teams[x] === team).map(x => h('button', { type: 'button', role: 'radio', 'aria-checked': String(state.focus === x), title: m.players[x] || '', onclick: () => choose(x) }, face(m, x), h('span', {}, x))))));
+    const button = h('button', { type: 'button', class: 'focus-chip', 'aria-haspopup': 'true', 'aria-expanded': 'false', title: 'Change the focused hero', onclick: event => {
+            event.stopPropagation();
+            menu.hidden = !menu.hidden;
+            button.setAttribute('aria-expanded', String(!menu.hidden));
+            if (menu.hidden) return;
+            // under the chip, kept inside the window wherever the tab bar wrapped it to
+            const at = button.getBoundingClientRect(), width = menu.offsetWidth;
+            Object.assign(menu.style, { position: 'fixed', top: `${at.bottom}px`, left: `${Math.max(8, Math.min(innerWidth - width - 8, at.right - width))}px`, right: 'auto' });
+        } },
+        face(m, state.focus), h('span', {}, state.focus), h('i', { 'aria-hidden': 'true' }, '\u25be'));
+    return h('div', { class: 'nav-focus' }, button, menu);
+}
+const closeMenu = () => { const menu = document.querySelector('.focus-pop'); if (menu) menu.hidden = true; };
+addEventListener('scroll', closeMenu, { passive: true });
+addEventListener('resize', closeMenu);
+addEventListener('click', event => { const menu = document.querySelector('.focus-pop'); if (menu && !menu.hidden && !event.target.closest?.('.nav-focus')) menu.hidden = true; });
+
 function chrome() {
     const m = state.match;
     // four groups with a small heading each; a tooltip on every tab says what is inside
@@ -62,6 +85,7 @@ function chrome() {
         h('span', { class: 'nav-cap' }, name),
         h('div', { class: 'nav-row' }, keys.filter(key => VIEWS[key]).map(key =>
             h('button', { type: 'button', title: HINTS[key], 'aria-pressed': String(state.view === key), onpointerenter: () => { if (VIEWS[key][2] && ready[key] === undefined) viewFunction(key); }, onclick: () => { state.view = key; location.hash = key; draw(); settle(); } }, VIEWS[key][0]))))).filter(g => g.querySelector('button')));
+    if (m && state.view !== 'friends') $('nav').append(focusChip(m));
     $('statfind').hidden = !state.match;
     // on a phone the menu is one row: keep the chosen tab in sight
     const chosen = $('nav').querySelector('[aria-pressed="true"]');
