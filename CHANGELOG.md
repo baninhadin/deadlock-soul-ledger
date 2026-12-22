@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.9.3] - 2026-12-22
+- **Short windows zoom the whole match page out** (down to about 80 percent, like the browser's own zoom) instead of squeezing each box, so portraits, maps and charts keep their proportions and nothing is cut. Windows taller than about 900 px are untouched. Everything sized by the window height now follows the page's real height
+- Opening a match by a link, or with Newer and Older, lands with the tab bar at the top and the content in view, without gliding
+- Choosing a tab no longer fades the content in each time. The glide only happens when the masthead is in view
+
 ## [0.9.2] - 2026-12-22
 - The focused hero shows in the tab bar with a small menu to change it, so the hero faces in the masthead need not be scrolled back to
 - Portraits are never cut: they are scaled down to the room instead. The hero tiles in the masthead are squarer so a face is not cropped at the forehead

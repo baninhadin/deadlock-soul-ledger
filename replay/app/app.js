@@ -39,13 +39,24 @@ function viewFunction(key) {
 }
 
 /** after a tab is chosen the page glides so the tab bar is at the top and the content starts right under it (the masthead and hero faces are one scroll up) */
+/** On a short window a match page is zoomed out as a whole (about 80 percent), like the browser's own zoom, so a tab's picture, table or chart keeps its proportions
+ *  and fits. Everything that sizes itself by the window height is told the height the page really has (--vh1 is one percent of it). */
+function applyFit() {
+    const wide = innerWidth > 700 && document.body.dataset.page === 'match';
+    const k = wide ? Math.min(1, Math.max(.78, innerHeight / 900)) : 1;
+    state.zoom = k;
+    $('page').style.zoom = k === 1 ? '' : String(k);
+    document.documentElement.style.setProperty('--vh1', `${innerHeight / 100 / k}px`);
+}
+addEventListener('resize', () => applyFit());
+
 let glide = 0;
-function settle() {
+function settle(instant = false) {
     cancelAnimationFrame(glide);
-    const from = scrollY, began = performance.now(), duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 650;
+    const from = scrollY, began = performance.now(), duration = instant || matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 650;
     const step = now => {
         // the target is looked up every frame: the new tab is drawn a moment later (a lazy one a little after that) and a short page cannot scroll far yet
-        const target = $('masthead').offsetTop + $('masthead').offsetHeight, p = duration ? Math.min(1, (now - began) / duration) : 1;
+        const target = $('masthead').getBoundingClientRect().bottom + scrollY, p = duration ? Math.min(1, (now - began) / duration) : 1;
         const eased = p < .5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2;        // slow start, slow finish
         scrollTo({ top: from + (target - from) * eased, behavior: 'instant' });
         if (p < 1 || (now - began < 900 && Math.abs(scrollY - target) > 2)) glide = requestAnimationFrame(step);
@@ -67,8 +78,8 @@ function focusChip(m) {
             button.setAttribute('aria-expanded', String(!menu.hidden));
             if (menu.hidden) return;
             // under the chip, kept inside the window wherever the tab bar wrapped it to
-            const at = button.getBoundingClientRect(), width = menu.offsetWidth;
-            Object.assign(menu.style, { position: 'fixed', top: `${at.bottom}px`, left: `${Math.max(8, Math.min(innerWidth - width - 8, at.right - width))}px`, right: 'auto' });
+            const at = button.getBoundingClientRect(), width = menu.getBoundingClientRect().width, k = state.zoom || 1;       // the page may be zoomed: a fixed box inside it is placed in its units
+            Object.assign(menu.style, { position: 'fixed', top: `${at.bottom / k}px`, left: `${Math.max(8, Math.min(innerWidth - width - 8, at.right - width)) / k}px`, right: 'auto' });
         } },
         face(m, state.focus), h('span', {}, state.focus), h('i', { 'aria-hidden': 'true' }, '\u25be'));
     return h('div', { class: 'nav-focus' }, button, menu);
@@ -155,8 +166,6 @@ state.render = () => {
     const body = [show(m, state.focus), state.view === 'you' ? usualPanel(m, state.focus) : null].flat(Infinity).filter(Boolean);
     const flag = notice(m);
     view.replaceChildren(...(state.view === 'front' || state.view === 'you' ? [flag, ...body] : [head(), flag, ...body]).filter(Boolean));
-    // a different tab fades and slides in; a redraw inside the same tab (a toggle) does not
-    if (state.shown !== state.view) { state.shown = state.view; view.classList.remove('enter'); void view.offsetWidth; view.classList.add('enter'); }
 };
 
 /** the waiting screen: same height as a page, so nothing jumps when the match arrives */
@@ -218,6 +227,7 @@ async function load(id) {
     $('tape').replaceChildren(...ticker(state.match));
     matchLine(match, id);
     draw();
+    settle(true);
 }
 
 /** the page for a match that is in the queues: where it is, and it opens by itself once its replay has been read */
@@ -337,6 +347,7 @@ function route() {
     state.stop = null;
     $('tip').hidden = true;
     document.body.dataset.page = match ? 'match' : player ? 'player' : 'home';
+    applyFit();
     if (match) {
         state.view = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'front';
         load(match);
