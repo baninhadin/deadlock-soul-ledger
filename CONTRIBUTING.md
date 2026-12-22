@@ -18,3 +18,4 @@ Never commit
 - real player names in tests, screenshots or examples. Use `Player 1`.
 
 You do not need a Deadlock install to run the check or the tests, only to build the art for a full local site.
+- A number you do not understand? Look it up in `docs/STATS.md`. If it is not there, find out from a replay with `replay/tools/download.mjs` and `replay/tools/currency.mjs`, and add what you found there

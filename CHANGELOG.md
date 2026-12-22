@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.9.6] - 2026-12-23
+- `docs/STATS.md`: what the soul sources really are, worked out from the game's own soul payments in three replays. Neutrals is the game's bucket for neutral camps, the Mid Boss reward, other neutral creatures and **soul bags you pick up**, not only the jungle. Treasure is Rifts and the Soul Urn. Buildings (the game's "Bosses") is buildings only. Sinner's Sacrifice is not a soul source in any match checked
+- The Finance legend says the same, and links to the guide
+- Tools for finding out what a number means: `replay/tools/download.mjs` gets a recent match's replay with the key the site saved, `replay/tools/currency.mjs` groups its soul payments by source and lines them up with the game's own totals
+
 ## [0.9.5] - 2026-12-23
 - Soul sources: "Bosses" is now **Buildings** (that is what it is: Guardians, Walkers, Base Guardians and the Patron), and "Neutrals" and "neutral camps" are one name, **Neutral camps**, everywhere
 - The legend says what moves each source, measured over the stored matches with game length held fixed: the Mid Boss counts under Neutral camps, and Treasure is mostly Rifts plus the Soul Urn (it was described as mostly the urn)

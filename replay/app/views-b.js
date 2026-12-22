@@ -215,16 +215,16 @@ function breakdown(m, focus, metric, title) {
         const colorOf = Object.fromEntries(names.map((n, i) => [n, PALETTE[i % PALETTE.length]]));
         const sum = x => m.gold[x].reduce((n, g) => n + g.souls, 0);
         // the game's own names, with the two that are not obvious spelled out
-        const SOURCE_NAME = { Neutrals: 'Neutral camps', Bosses: 'Buildings', Players: 'Kills (players)', Breakable: 'Boxes (breakables)', LaneCreeps: 'Lane creeps', TeamBonus: 'Team bonus', Treasure: 'Treasure', ItemTrophyCollector: 'Trophy Collector', ItemGooseEgg: 'Golden Goose Egg', ItemCultistSacrifice: 'Cultist Sacrifice' };
+        const SOURCE_NAME = { Neutrals: 'Neutrals (camps, Mid Boss, bags)', Bosses: 'Buildings', Players: 'Kills (players)', Breakable: 'Boxes (breakables)', LaneCreeps: 'Lane creeps', TeamBonus: 'Team bonus', Treasure: 'Treasure', ItemTrophyCollector: 'Trophy Collector', ItemGooseEgg: 'Golden Goose Egg', ItemCultistSacrifice: 'Cultist Sacrifice' };
         const MEANS = {
             Players: 'Souls for killing enemy heroes.',
             Assists: 'Souls for helping with a kill someone else landed.',
             LaneCreeps: 'Troopers killed on the three lanes.',
-            Neutrals: 'The jungle camps between the lanes, and the Mid Boss.',
-            Bosses: 'The enemy\u2019s buildings: Guardians, Walkers, Base Guardians and the Patron (the game files them under "bosses"). It follows the number of buildings a team destroyed. The Mid Boss is not here, it counts as a neutral camp.',
-            Treasure: 'Souls for taking a Rift and for delivering the Soul Urn. Taking a Rift is the bigger part. The game does not list which objects it files under "treasure", this comes from how the figure moves in our matches.',
+            Neutrals: 'The game\u2019s own bucket for everything that is not a lane creep or a hero kill: neutral camps and their orbs, the Mid Boss reward, other neutral creatures (summoned skeletons, sentries) and soul bags you pick up. A hero who picks up many bags has a big number without farming a single camp.',
+            Bosses: 'The enemy\u2019s buildings: Guardians, Walkers, Base Guardians and the Patron (the game files them under "bosses"). It follows the number of buildings a team destroyed. The Mid Boss is not here, its reward is paid under Neutrals.',
+            Treasure: 'Souls for taking a Rift (paid to every hero of the team that took it) and for delivering the Soul Urn (paid to the carrier). Rifts are the bigger part.',
             Denies: 'Souls for your denies, the number in the Denies column.',
-            TeamBonus: 'A bonus every hero on a team gets together.',
+            TeamBonus: 'A steady trickle every hero on a team gets together: a few souls every few seconds.',
             Breakable: 'Boxes and other breakable things around the map.',
             ItemTrophyCollector: 'Souls your Trophy Collector item gave you.',
             ItemGooseEgg: 'Souls from the Golden Goose Egg item.',
@@ -237,7 +237,8 @@ function breakdown(m, focus, metric, title) {
                 h('p', {}, `Net worth at the end was ${num(m.summary[focus].netWorth)}: and dying cost ${num(m.summary[focus].goldDeathLoss || 0)} along the way. The game’s split does not add up to the last soul.`),
                 h('p', {}, `Of these, ${num(m.events.filter(e => e.type === 'bag' && e.to === focus).reduce((n, e) => n + e.souls, 0))} were picked up from dropped soul bags.`),
                 h('p', { class: 'dim' }, 'The game\u2019s own split of every soul earned. Treasure is what the game files under treasure; it does not say which objects that covers.')),
-            panel('What each soul source is', h('dl', { class: 'means' }, names.flatMap(n => [h('dt', {}, h('i', { style: `background:${colorOf[n]}` }), SOURCE_NAME[n] || words(n)), h('dd', {}, MEANS[n] || 'The game does not say what this one covers.')]))),
+            panel('What each soul source is', h('dl', { class: 'means' }, names.flatMap(n => [h('dt', {}, h('i', { style: `background:${colorOf[n]}` }), SOURCE_NAME[n] || words(n)), h('dd', {}, MEANS[n] || 'Not identified yet.')])),
+                h('p', { class: 'dim' }, 'Worked out from the game\u2019s own soul payments in three replays. ', h('a', { href: 'https://github.com/baninhadin/deadlock-soul-ledger/blob/main/docs/STATS.md', rel: 'noopener' }, 'How it was checked'))),
             panel(heroesShown(m).length === 12 ? 'Where souls came from, everyone' : 'Where souls came from, the heroes shown', bars([...heroesShown(m)].sort((a, b) => sum(b) - sum(a)).map(x => ({
                 label: hero(m, x), parts: m.gold[x].map(g => [g.souls, colorOf[g.source]]), text: short(sum(x)),
                 title: [x, ...[...m.gold[x]].sort((a, b) => b.souls - a.souls).map(g => `${SOURCE_NAME[g.source] || words(g.source)}: ${num(g.souls)}`)].join('\n'),
