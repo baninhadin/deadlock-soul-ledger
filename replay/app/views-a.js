@@ -220,7 +220,6 @@ function damageOverTime(m, focus) {
 
 export function damage(m, focus) {
     const type = choice('damageType', 'Damage');
-    if (type === 'Taken') return [h('p', { class: 'dim' }, `Everything that hurt ${focus}: enemy heroes by ability, then troopers, camps, towers and bosses.`), toggle('damageType', DAMAGE_TYPES, 'Damage'), takenPanels(m, focus)];
     const enemies = m.heroes.filter(x => m.teams[x] !== m.teams[focus]);
     const mine = sources(m, focus, type).map(x => ({ name: x.source, v: total(x.targets) }));
     const merged = Object.entries(mine.reduce((a, x) => (a[x.name] = (a[x.name] || 0) + x.v, a), {})).sort((a, b) => b[1] - a[1]);
@@ -239,6 +238,8 @@ export function damage(m, focus) {
             title: KINDS.map(([key, label]) => `${label}: ${num(m.split[x][key])}`).join('\n'),
         }))), legend(KINDS.map(([, label, c]) => [label, c]))));
     const overview = h('div', { class: 'grid' }, trading, stacksPanel(m, focus));
+    // the same block sits above the sub-tab bar on every sub-tab, so the bar does not move when you switch
+    if (type === 'Taken') return [overview, toggle('damageType', DAMAGE_TYPES, 'Damage'), h('p', { class: 'dim' }, `Everything that hurt ${focus}: enemy heroes by ability, then troopers, camps, towers and bosses.`), takenPanels(m, focus)];
     if (type === 'Mitigated') {
         // the matrix records the blocker as the "dealer" and whoever attacked as the "target"
         const blocked = mitigation(m, focus);

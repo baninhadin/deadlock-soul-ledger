@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.9.4] - 2026-12-23
+- Changing tabs no longer jumps up and then back down: every tab on a match page is at least a screen tall, so a short tab (or a tab still loading) cannot shrink the page under the scroll position, and the tab bar lands in the same place on all of them
+- Obituaries: for a hero who never died, the message now offers the heroes who did, right there, instead of "pick another hero above"
+- Ballistics: the block above the sub-tab bar (trading with each enemy, the gun, spirit and melee split, the stacks) stays on every sub-tab, so the bar no longer moves when you open Damage taken
+
 ## [0.9.3] - 2026-12-22
 - **Short windows zoom the whole match page out** (down to about 80 percent, like the browser's own zoom) instead of squeezing each box, so portraits, maps and charts keep their proportions and nothing is cut. Windows taller than about 900 px are untouched. Everything sized by the window height now follows the page's real height
 - Opening a match by a link, or with Newer and Older, lands with the tab bar at the top and the content in view, without gliding

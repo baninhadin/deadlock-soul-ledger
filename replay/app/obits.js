@@ -1,5 +1,5 @@
 // Obituaries: one death at a time, what hit, what held you down, and where.
-import { state, draw, h, s, panel, bars, legend, tip, num, clock, hero, face, icon, color, side, KINDS } from './core.js';
+import { state, draw, h, s, panel, bars, legend, tip, num, clock, hero, face, icon, color, side, store, KINDS } from './core.js';
 import { mapBase, marker, structures } from './views-b.js';
 
 const kindColor = Object.fromEntries(KINDS.map(([key, , c]) => [key, c]));
@@ -73,7 +73,12 @@ function sceneMap(m, d, focus) {
 
 export function deaths(m, focus) {
     const list = m.deaths.filter(d => d.victim === focus);
-    if (!list.length) return h('p', {}, `${focus} never died. Pick another hero above.`);
+    if (!list.length) {
+        // pick someone who did die, right here
+        const died = m.heroes.filter(x => m.deaths.some(d => d.victim === x));
+        return panel(null, h('p', {}, `${focus} never died.`), died.length ? [h('p', { class: 'dim' }, 'Pick a hero who did:'),
+            h('div', { class: 'picker', role: 'radiogroup', 'aria-label': 'A hero who died' }, died.map(x => h('button', { type: 'button', role: 'radio', 'aria-checked': 'false', title: `${x}, ${m.players[x] || ''}`, onclick: () => { state.focus = x; store.set('player', m.players[x]); draw(); } }, face(m, x))))] : h('p', { class: 'dim' }, 'Nobody died in this match.'));
+    }
     const index = Math.min(state.ui['death-' + m.id + focus] || 0, list.length - 1);
     const d = list[index];
     const window = state.ui.window || 15;

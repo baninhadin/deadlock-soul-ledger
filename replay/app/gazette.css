@@ -781,3 +781,5 @@ body[data-page="match"] .columns figure > img:first-of-type { object-fit: contai
 .focus-team button[aria-checked="true"] { border-color: var(--rule); background: var(--paper-dark); }
 .focus-team .face { width: 26px; height: 26px; }
 @media (max-width: 700px) { .nav-focus { display: none; } }
+/* every tab is at least a screen tall, so the page never shrinks under the scroll position when a short tab is chosen, and the tab bar lands in the same place on all of them */
+body[data-page="match"] #view { min-height: calc(calc(100 * var(--vh1, 1vh)) - var(--nav-h, 46px)); }
