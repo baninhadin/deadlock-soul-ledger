@@ -144,8 +144,8 @@ function habitsPanel(p, go) {
                     h('li', {}, `${sessions.length} sessions, ${(mine.length / sessions.length).toFixed(1)} matches each on average`),
                     h('li', {}, `Win rate in the 1st match of a session: ${nth(0)}, the 2nd: ${nth(1)}, the 3rd: ${nth(2)}, the 4th or later: ${(() => { const ms = sessions.flatMap(x => x.slice(3)); return ms.length >= 3 ? rate([ms.filter(m => m.won).length, ms.length]) : '\u2013'; })()}`))),
             h('div', {}, h('h3', {}, 'When they play'),
-                h('div', { class: 'heat', role: 'img', 'aria-label': 'Matches by weekday and hour' },
-                    grid.flatMap((row, d) => [h('span', { class: 'heat-day' }, days[d]), ...row.map((n, hour) => h('i', { title: `${days[d]} ${hour}:00, ${n} ${n === 1 ? 'match' : 'matches'}`, style: n ? `background: color-mix(in srgb, var(--rule) ${Math.round(18 + 82 * n / top)}%, transparent)` : '' }))])),
+                h('div', { class: 'playtimes', role: 'img', 'aria-label': 'Matches by weekday and hour' },
+                    grid.flatMap((row, d) => [h('span', { class: 'playtimes-day' }, days[d]), ...row.map((n, hour) => h('i', { title: `${days[d]} ${hour}:00, ${n} ${n === 1 ? 'match' : 'matches'}`, style: n ? `background: color-mix(in srgb, var(--rule) ${Math.round(18 + 82 * n / top)}%, transparent)` : '' }))])),
                 h('p', { class: 'dim' }, 'Hours are in your own time zone.'))));
 }
 

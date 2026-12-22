@@ -38,11 +38,22 @@ function viewFunction(key) {
     return ready[key] || null;
 }
 
-/** after a tab is chosen the page scrolls so the tab bar is at the top and the content starts right under it (the masthead and hero faces are one scroll up) */
+/** after a tab is chosen the page glides so the tab bar is at the top and the content starts right under it (the masthead and hero faces are one scroll up) */
+let glide = 0;
 function settle() {
-    // the new tab is drawn a moment later (a lazy one a little after that), and a short page cannot scroll far: try again as it grows
-    for (const wait of [0, 120, 500]) setTimeout(() => scrollTo({ top: $('masthead').offsetTop + $('masthead').offsetHeight, behavior: 'instant' }), wait);
+    cancelAnimationFrame(glide);
+    const from = scrollY, began = performance.now(), duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 650;
+    const step = now => {
+        // the target is looked up every frame: the new tab is drawn a moment later (a lazy one a little after that) and a short page cannot scroll far yet
+        const target = $('masthead').offsetTop + $('masthead').offsetHeight, p = duration ? Math.min(1, (now - began) / duration) : 1;
+        const eased = p < .5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2;        // slow start, slow finish
+        scrollTo({ top: from + (target - from) * eased, behavior: 'instant' });
+        if (p < 1 || (now - began < 900 && Math.abs(scrollY - target) > 2)) glide = requestAnimationFrame(step);
+    };
+    glide = requestAnimationFrame(step);
 }
+// grabbing the page stops the glide
+for (const kind of ['wheel', 'touchstart', 'keydown', 'mousedown']) addEventListener(kind, () => cancelAnimationFrame(glide), { passive: true });
 
 function chrome() {
     const m = state.match;
@@ -120,6 +131,8 @@ state.render = () => {
     const body = [show(m, state.focus), state.view === 'you' ? usualPanel(m, state.focus) : null].flat(Infinity).filter(Boolean);
     const flag = notice(m);
     view.replaceChildren(...(state.view === 'front' || state.view === 'you' ? [flag, ...body] : [head(), flag, ...body]).filter(Boolean));
+    // a different tab fades and slides in; a redraw inside the same tab (a toggle) does not
+    if (state.shown !== state.view) { state.shown = state.view; view.classList.remove('enter'); void view.offsetWidth; view.classList.add('enter'); }
 };
 
 /** the waiting screen: same height as a page, so nothing jumps when the match arrives */

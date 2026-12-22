@@ -155,9 +155,9 @@ export function team(m, focus) {
     };
     const partners = hunt.filter(x => x !== focus).map(x => ({ x, v: m.deaths.filter(d => involved(d).includes(focus) && involved(d).includes(x)).length })).sort((a, b) => b.v - a.v);
     return [
-        grid(`Who ${teamName(m.teams[focus])} killed`, hunt, victims, (d, r, c) => d.victim === c && involved(d).includes(r), 'Row took part (kill or assist) in the column’s death.'),
-        h('div', { style: 'height:14px' }),
-        grid('Who they killed', victims, hunt, (d, r, c) => d.victim === c && involved(d).includes(r), 'Same, the other way round.'),
+        h('div', { class: 'pair-grid' },
+            grid(`Who ${teamName(m.teams[focus])} killed`, hunt, victims, (d, r, c) => d.victim === c && involved(d).includes(r), 'Row took part (kill or assist) in the column’s death.'),
+            grid('Who they killed', victims, hunt, (d, r, c) => d.victim === c && involved(d).includes(r), 'Same, the other way round.')),
         h('div', { style: 'height:14px' }),
         panel(`Who ${focus} gets kills with`, bars(partners.map(p => ({ label: hero(m, p.x), parts: [[p.v, color(m, p.x)]], text: p.v })))),
     ];
@@ -314,7 +314,7 @@ export function lanes(m, focus) {
     const cols = [['Souls', 'netWorth'], ['Kills', 'kills'], ['Deaths', 'deaths'], ['Hero dmg', 'playerDamage'], ['Taken', 'playerDamageTaken'], ['Creeps', 'creepKills'], ['Denies', 'denies'], ['Obj dmg', 'bossDamage']];
     return [
         h('p', { class: 'dim' }, `Everything below is at ${clock(m.times[index])}.`),
-        ids.map((lane, n) => {
+        h('div', { class: 'lane-grid' }, ids.map((lane, n) => {
             const here = m.heroes.filter(x => m.summary[x].lane === lane).sort((a, b) => m.teams[a].localeCompare(m.teams[b]));
             const worth = t => here.filter(x => m.teams[x] === t).reduce((a, x) => a + at(x, 'netWorth'), 0);
             const gap = worth('team_1') - worth('team_2');
@@ -322,7 +322,7 @@ export function lanes(m, focus) {
                 h('h2', {}, `Lane ${n + 1}: `, h('span', { class: gap >= 0 ? 't1' : 't2' }, `${teamName(gap >= 0 ? 'team_1' : 'team_2')} ahead by ${num(Math.abs(gap))}`)),
                 table('lane' + lane, [{ label: 'Hero', value: x => x, cell: x => hero(m, x) }, ...cols.map(([label, key]) => ({ label, value: x => at(x, key), format: num, best: !['deaths', 'playerDamageTaken'].includes(key) }))],
                     here, { rowClass: x => x === focus ? 'focus' : undefined })));
-        }),
+        })),
     ];
 }
 

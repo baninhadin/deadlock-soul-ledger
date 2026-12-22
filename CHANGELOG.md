@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.1] - 2026-12-22
+One screen per tab.
+
+- Every tab now sizes its main picture, table or chart to the window, and what cannot fit gets its own scroll box instead of running off the bottom: portraits, maps, the soul web, charts, the box score, the shopping lists. Lanes sit side by side, and so do the two Underworld tables on a wide window
+- The section title, subtitle and hint are one tight block
+- Choosing a tab now glides (slow start, slow finish) to the content, and the new tab fades and slides in; grabbing the page stops the glide, and reduced-motion settings skip both
+- Fix: the play-time heatmap on a player's page reused a class name and broke the Underworld tables in 0.9.0
+
 ## [0.9.0] - 2026-12-22
 Easier to read, easier to add.
 
