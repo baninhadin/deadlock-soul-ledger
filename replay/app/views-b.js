@@ -186,7 +186,7 @@ function heroFilter(m, focus) {
 }
 
 const METRICS = [['netWorth', 'Net worth'], ['playerDamage', 'Hero damage'], ['playerDamageTaken', 'Damage taken'], ['bossDamage', 'Objective damage'],
-    ['playerHealing', 'Healing'], ['damageMitigated', 'Mitigated'], ['creepKills', 'Lane creeps'], ['neutralKills', 'Neutrals'], ['denies', 'Denies'], ['kills', 'Kills'], ['deaths', 'Deaths'], ['assists', 'Assists']];
+    ['playerHealing', 'Healing'], ['damageMitigated', 'Mitigated'], ['creepKills', 'Lane creeps'], ['neutralKills', 'Neutral camps'], ['denies', 'Denies'], ['kills', 'Kills'], ['deaths', 'Deaths'], ['assists', 'Assists']];
 
 const PALETTE = ['#c8660e', '#2a66a8', '#14602f', '#5f3a8f', '#a8261b', '#b8a21c', '#17838a', '#c4558a', '#6b6b6b', '#6e4a22', '#4b5fd0', '#7cae32', '#17120c'];
 const words = n => n.replace(/([a-z])([A-Z])/g, '$1 $2');
@@ -215,14 +215,14 @@ function breakdown(m, focus, metric, title) {
         const colorOf = Object.fromEntries(names.map((n, i) => [n, PALETTE[i % PALETTE.length]]));
         const sum = x => m.gold[x].reduce((n, g) => n + g.souls, 0);
         // the game's own names, with the two that are not obvious spelled out
-        const SOURCE_NAME = { Players: 'Kills (players)', Breakable: 'Boxes (breakables)', LaneCreeps: 'Lane creeps', TeamBonus: 'Team bonus', Treasure: 'Treasure', ItemTrophyCollector: 'Trophy Collector', ItemGooseEgg: 'Golden Goose Egg', ItemCultistSacrifice: 'Cultist Sacrifice' };
+        const SOURCE_NAME = { Neutrals: 'Neutral camps', Bosses: 'Buildings', Players: 'Kills (players)', Breakable: 'Boxes (breakables)', LaneCreeps: 'Lane creeps', TeamBonus: 'Team bonus', Treasure: 'Treasure', ItemTrophyCollector: 'Trophy Collector', ItemGooseEgg: 'Golden Goose Egg', ItemCultistSacrifice: 'Cultist Sacrifice' };
         const MEANS = {
             Players: 'Souls for killing enemy heroes.',
             Assists: 'Souls for helping with a kill someone else landed.',
             LaneCreeps: 'Troopers killed on the three lanes.',
-            Neutrals: 'The jungle camps between the lanes. Not the Mid Boss.',
-            Bosses: 'The enemy\u2019s buildings: Guardians, Walkers, Base Guardians and the Patron. In our matches this follows the number of buildings a team destroyed, not the Mid Boss.',
-            Treasure: 'Mostly the Soul Urn: souls for delivering it. The game files these under "treasure" and does not list which objects, but they rise with the number of urn carriers.',
+            Neutrals: 'The jungle camps between the lanes, and the Mid Boss.',
+            Bosses: 'The enemy\u2019s buildings: Guardians, Walkers, Base Guardians and the Patron (the game files them under "bosses"). It follows the number of buildings a team destroyed. The Mid Boss is not here, it counts as a neutral camp.',
+            Treasure: 'Souls for taking a Rift and for delivering the Soul Urn. Taking a Rift is the bigger part. The game does not list which objects it files under "treasure", this comes from how the figure moves in our matches.',
             Denies: 'Souls for your denies, the number in the Denies column.',
             TeamBonus: 'A bonus every hero on a team gets together.',
             Breakable: 'Boxes and other breakable things around the map.',

@@ -45,7 +45,7 @@ const BOARD = {
     combat: [['Accuracy', 'accuracy', pct], ['Headshot', 'headshotRate', pct], ['Gun kills', 'bulletKills'], ['Melee kills', 'meleeKills'], ['Ability kills', 'abilityKills'], ['Headshot kills', 'headshotKills'], ['Shots hit', 'shotsHit']],
     tanking: [['Taken', 'playerDamageTaken'], ['Mitigated', 'damageMitigated'], ['Absorbed', 'damageAbsorbed'], ['Self heal', 'selfHealing'], ['Max health', 'maxHealth']],
     support: [['Ally heal', 'teammateHealing'], ['Ally barrier', 'teammateBarriering'], ['Heal prevented', 'healPrevented'], ['Self barrier', 'playerBarriering']],
-    farm: [['Last hits', 'lastHits'], ['Denies', 'denies'], ['Lane creeps', 'creepKills'], ['Neutrals', 'neutralKills'], ['Souls/min', 'spm'], ['Lost on death', 'goldDeathLoss'], ['Weapon %', 'weaponPower'], ['Spirit power', 'techPower']],
+    farm: [['Last hits', 'lastHits'], ['Denies', 'denies'], ['Lane creeps', 'creepKills'], ['Neutral camps', 'neutralKills'], ['Souls/min', 'spm'], ['Lost on death', 'goldDeathLoss'], ['Weapon %', 'weaponPower'], ['Spirit power', 'techPower']],
 };
 
 /** Aim against enemy heroes, parries and how often each hero was hit, from the stats the game kept itself (full extract only). */

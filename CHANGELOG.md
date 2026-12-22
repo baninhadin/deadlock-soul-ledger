@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.9.5] - 2026-12-23
+- Soul sources: "Bosses" is now **Buildings** (that is what it is: Guardians, Walkers, Base Guardians and the Patron), and "Neutrals" and "neutral camps" are one name, **Neutral camps**, everywhere
+- The legend says what moves each source, measured over the stored matches with game length held fixed: the Mid Boss counts under Neutral camps, and Treasure is mostly Rifts plus the Soul Urn (it was described as mostly the urn)
+
 ## [0.9.4] - 2026-12-23
 - Changing tabs no longer jumps up and then back down: every tab on a match page is at least a screen tall, so a short tab (or a tab still loading) cannot shrink the page under the scroll position, and the tab bar lands in the same place on all of them
 - Obituaries: for a hero who never died, the message now offers the heroes who did, right there, instead of "pick another hero above"
