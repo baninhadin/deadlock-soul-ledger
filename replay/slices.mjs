@@ -52,6 +52,10 @@ function heroEntities(rich) {
     return byHero;
 }
 
+// the 15 Sinner's Sacrifice objects stand at the same spots in every match checked (3 matches, 2 map versions); an orb paid from within 150 units of one is theirs
+const SINNER_SPOTS = [[2752, -1888], [3440, -1739], [3440, -2048], [-3138, -1524], [-3424, -1728], [4320, 3008], [4000, 3008], [2320, -904], [-2348, 1024], [5760, -1136], [-5728, 1088], [-6016, -1184], [6008, 1348], [-2176, 3136], [-2176, 1984]];
+const SINNER_NEAR = 150;
+
 export function buildSlices(rich) {
     const seconds = rich.seconds;
     const entities = heroEntities(rich);
@@ -158,7 +162,25 @@ export function buildSlices(rich) {
     for (const id of [...open.keys()]) close(id, null);
     spans.sort((a, b) => a[2] - b[2]);
     const status = { seconds, heroes, team, kinds: STATUS_KINDS, spans };
-    return { series, damage, combat: { heroes, team, custom, parries }, lite, bins, status };
+
+    // ---- income: the game files four different things under "Neutrals"; this splits them (docs/STATS.md) ----
+    // Every soul payment is a currency message with a source code and the player's number (the controller's index minus one).
+    // Code 15 pays for neutral camps and for the orbs of Sinner's Sacrifice, told apart by where the payment came from: the 15 objects stand at fixed spots.
+    const heroOfUser = {};
+    for (const hero of heroes) heroOfUser[Number(entities[hero].ctrl.split(':')[1]) - 1] = hero;
+    const parts = Object.fromEntries(heroes.map(hero => [hero, { camps: 0, sinner: 0, midboss: 0, creatures: 0, bags: 0 }]));
+    for (const [, p] of rich.events?.['345']?.rows || []) {
+        const row = parts[heroOfUser[p.userid ?? 0]];                  // player 0 has no userid in the stored row (zero is left out)
+        if (!row || p.currencyType || !(p.delta > 0)) continue;
+        if (p.currencySource === 15) {
+            const near = p.victimPos && SINNER_SPOTS.some(([x, y]) => Math.hypot(x - p.victimPos.x, y - p.victimPos.y) < SINNER_NEAR);
+            row[near ? 'sinner' : 'camps'] += p.delta;
+        } else if (p.currencySource === 16) row.midboss += p.delta;
+        else if (p.currencySource === 31) row.creatures += p.delta;
+        else if (p.currencySource === 36) row.bags += p.delta;
+    }
+    const income = { heroes, parts };
+    return { series, damage, combat: { heroes, team, custom, parries }, lite, bins, status, income };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -506,7 +506,7 @@ export function createWebHandler({ admin, health, fetcher }) {
             const body = [...(local ? l.everything : l.friends), ...l.pending].sort((a, b) => Number(b.id) - Number(a.id));
             return done(200, await entry(local ? 'matches-local' : 'matches', () => ({ body: JSON.stringify(body), stamp: l.at }), TYPES.json), CACHE_CONTROL.matches);
         }
-        const slice = /^\/api\/match\/(\d{1,12})\/(series|damage|combat|lite|bins|status)$/.exec(url);
+        const slice = /^\/api\/match\/(\d{1,12})\/(series|damage|combat|lite|bins|status|income)$/.exec(url);
         if (slice) {
             const [, sliceId, name] = slice;
             const owned = (local ? lists().everyId : lists().byId).get(sliceId);

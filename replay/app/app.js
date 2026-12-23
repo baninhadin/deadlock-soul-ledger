@@ -66,6 +66,23 @@ function settle(instant = false) {
 // grabbing the page stops the glide
 for (const kind of ['wheel', 'touchstart', 'keydown', 'mousedown']) addEventListener(kind, () => cancelAnimationFrame(glide), { passive: true });
 
+/** The game files four different things under "Neutrals". When the match has its income slice, the Neutrals figure of each hero is replaced by its parts,
+ *  so the Finance tab can tell camps, Sinner's Sacrifice, the Mid Boss, other creatures and soul bags apart. Anything the payments do not explain stays as a rest. */
+function splitNeutrals(m, income) {
+    const NAMES = [['camps', 'NeutralCamps'], ['sinner', 'SinnersSacrifice'], ['midboss', 'MidBoss'], ['creatures', 'NeutralCreatures'], ['bags', 'SoulBags']];
+    for (const hero of m.heroes) {
+        const parts = income.parts?.[hero], at = m.gold[hero]?.findIndex(g => g.source === 'Neutrals');
+        if (!parts || at === undefined || at < 0) continue;
+        const game = m.gold[hero][at].souls, known = NAMES.reduce((n, [key]) => n + parts[key], 0);
+        let rest = game - known;
+        if (Math.abs(rest) > Math.max(300, game * .05)) continue;                // the payments do not describe this hero's figure: leave it whole
+        const split = NAMES.map(([key, source]) => ({ source, souls: parts[key] }));
+        if (rest < 0) { const camps = split[0]; camps.souls = Math.max(0, camps.souls + rest); rest = 0; }     // a few souls too many: taken off the camps
+        if (rest > 0) split.push({ source: 'NeutralsOther', souls: rest });
+        m.gold[hero].splice(at, 1, ...split.filter(p => p.souls > 0));
+    }
+}
+
 /** the focused hero in the tab bar, with a small menu to change it, so the hero faces up in the masthead need not be scrolled back to */
 function focusChip(m) {
     const choose = x => { state.focus = x; store.set('player', m.players[x]); draw(); };
@@ -206,8 +223,9 @@ async function load(id) {
     let match;
     try {
         // the matches that are only an archive copy are listed once, so the match can say so
-        const [found, list] = await Promise.all([getJson('/api/match/' + id), state.deprecated ? null : getJson('/api/matches').catch(() => [])]);
+        const [found, list, income] = await Promise.all([getJson('/api/match/' + id), state.deprecated ? null : getJson('/api/matches').catch(() => []), getJson(`/api/match/${id}/income`, 1).catch(() => null)]);
         match = found;
+        if (income) splitNeutrals(match, income);
         if (list) state.deprecated = new Set(list.filter(m => m.deprecated).map(m => m.id));
     } catch (error) {
         if (state.loading !== id) return;

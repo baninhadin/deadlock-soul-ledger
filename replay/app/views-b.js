@@ -215,11 +215,17 @@ function breakdown(m, focus, metric, title) {
         const colorOf = Object.fromEntries(names.map((n, i) => [n, PALETTE[i % PALETTE.length]]));
         const sum = x => m.gold[x].reduce((n, g) => n + g.souls, 0);
         // the game's own names, with the two that are not obvious spelled out
-        const SOURCE_NAME = { Neutrals: 'Neutrals (camps, Mid Boss, bags)', Bosses: 'Buildings', Players: 'Kills (players)', Breakable: 'Boxes (breakables)', LaneCreeps: 'Lane creeps', TeamBonus: 'Team bonus', Treasure: 'Treasure', ItemTrophyCollector: 'Trophy Collector', ItemGooseEgg: 'Golden Goose Egg', ItemCultistSacrifice: 'Cultist Sacrifice' };
+        const SOURCE_NAME = { Neutrals: 'Neutrals (camps, Sinner\u2019s, Mid Boss, bags)', NeutralCamps: 'Neutral camps', SinnersSacrifice: 'Sinner\u2019s Sacrifice', MidBoss: 'Mid Boss', NeutralCreatures: 'Other neutral creatures', SoulBags: 'Soul bags picked up', NeutralsOther: 'Neutrals, not itemised', Bosses: 'Buildings', Players: 'Kills (players)', Breakable: 'Boxes (breakables)', LaneCreeps: 'Lane creeps', TeamBonus: 'Team bonus', Treasure: 'Treasure', ItemTrophyCollector: 'Trophy Collector', ItemGooseEgg: 'Golden Goose Egg', ItemCultistSacrifice: 'Cultist Sacrifice' };
         const MEANS = {
             Players: 'Souls for killing enemy heroes.',
             Assists: 'Souls for helping with a kill someone else landed.',
             LaneCreeps: 'Troopers killed on the three lanes.',
+            NeutralCamps: 'Souls for killing the neutral camps in the jungle, and the orbs they drop.',
+            SinnersSacrifice: 'Orbs dropped when one of the 15 Sinner\u2019s Sacrifice objects on the map is destroyed. They stand at fixed spots, take five hits, and come back a few minutes later. The game counts these under Neutrals.',
+            MidBoss: 'The reward every hero of the team that killed the Mid Boss gets.',
+            NeutralCreatures: 'Souls for killing other creatures the game counts as neutral, such as summoned skeletons and sentries.',
+            SoulBags: 'Souls picked up from the ground: the bag a hero drops when dying, and a few other pickups.',
+            NeutralsOther: 'Part of the game\u2019s Neutrals figure that its soul payments do not explain.',
             Neutrals: 'The game\u2019s own bucket for everything that is not a lane creep or a hero kill: neutral camps and their orbs, the Mid Boss reward, other neutral creatures (summoned skeletons, sentries) and soul bags you pick up. A hero who picks up many bags has a big number without farming a single camp.',
             Bosses: 'The enemy\u2019s buildings: Guardians, Walkers, Base Guardians and the Patron (the game files them under "bosses"). It follows the number of buildings a team destroyed. The Mid Boss is not here, its reward is paid under Neutrals.',
             Treasure: 'Souls for taking a Rift (paid to every hero of the team that took it) and for delivering the Soul Urn (paid to the carrier). Rifts are the bigger part.',
@@ -236,7 +242,7 @@ function breakdown(m, focus, metric, title) {
                 bars(mine.map(g => ({ label: SOURCE_NAME[g.source] || words(g.source), parts: [[g.souls, colorOf[g.source]]], text: `${num(g.souls)}  ${pct(g.souls / mineTotal)}` })), mine[0]?.souls || 1),
                 h('p', {}, `Net worth at the end was ${num(m.summary[focus].netWorth)}: and dying cost ${num(m.summary[focus].goldDeathLoss || 0)} along the way. The game’s split does not add up to the last soul.`),
                 h('p', {}, `Of these, ${num(m.events.filter(e => e.type === 'bag' && e.to === focus).reduce((n, e) => n + e.souls, 0))} were picked up from dropped soul bags.`),
-                h('p', { class: 'dim' }, 'The game\u2019s own split of every soul earned. Treasure is what the game files under treasure; it does not say which objects that covers.')),
+                h('p', { class: 'dim' }, 'The game\u2019s own split of every soul earned. Its "Neutrals" figure is broken into camps, Sinner\u2019s Sacrifice, the Mid Boss and soul bags from the soul payments in the replay.')),
             panel('What each soul source is', h('dl', { class: 'means' }, names.flatMap(n => [h('dt', {}, h('i', { style: `background:${colorOf[n]}` }), SOURCE_NAME[n] || words(n)), h('dd', {}, MEANS[n] || 'Not identified yet.')])),
                 h('p', { class: 'dim' }, 'Worked out from the game\u2019s own soul payments in three replays. ', h('a', { href: 'https://github.com/baninhadin/deadlock-soul-ledger/blob/main/docs/STATS.md', rel: 'noopener' }, 'How it was checked'))),
             panel(heroesShown(m).length === 12 ? 'Where souls came from, everyone' : 'Where souls came from, the heroes shown', bars([...heroesShown(m)].sort((a, b) => sum(b) - sum(a)).map(x => ({

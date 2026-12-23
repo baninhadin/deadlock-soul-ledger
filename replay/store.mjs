@@ -88,7 +88,7 @@ export const readRich = id => JSON.parse(brotliDecompressSync(readRichCompressed
 // small per-tab views built from the full extract (see slices.mjs): series, damage, combat
 export const SLICES = ['series', 'damage', 'combat', 'lite', 'bins'];
 /** cut later than the others: a match without one still works, so it is not needed for the rest to be served */
-export const OPTIONAL_SLICES = ['status'];
+export const OPTIONAL_SLICES = ['status', 'income'];
 const slicePath = (id, name) => join(RICH, `${id}.${name}.json.br`);
 export const hasSlices = id => SLICES.every(name => existsSync(slicePath(id, name)));
 export const hasSlice = (id, name) => existsSync(slicePath(id, name));

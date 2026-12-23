@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.7] - 2026-12-23
+- **Sinner's Sacrifice is solved.** It is 15 destructible objects at fixed spots on the map, and destroying one drops soul orbs that the game files under Neutrals. In the match that raised the question, Rem got 6,873 souls from it and only 1,034 from camps. Across all stored matches it is 21 percent of everything under Neutrals
+- The Finance tab now splits the Neutrals bar into **Neutral camps, Sinner's Sacrifice, Mid Boss, other neutral creatures and soul bags picked up**, from the soul payments in the replay (a new `income` slice, rebuilt for the 384 stored matches with `node replay/backfill_income.mjs`). Souls the payments do not explain show as "Neutrals, not itemised"
+- `docs/STATS.md` has the evidence and the 15 spots
+- Long hero names (The Doorman, Deadman Danny) wrap in the hero tiles and the replay scoreboard instead of being cut off
+
 ## [0.9.6] - 2026-12-23
 - `docs/STATS.md`: what the soul sources really are, worked out from the game's own soul payments in three replays. Neutrals is the game's bucket for neutral camps, the Mid Boss reward, other neutral creatures and **soul bags you pick up**, not only the jungle. Treasure is Rifts and the Soul Urn. Buildings (the game's "Bosses") is buildings only. Sinner's Sacrifice is not a soul source in any match checked
 - The Finance legend says the same, and links to the guide

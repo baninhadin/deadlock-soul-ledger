@@ -56,7 +56,7 @@ const STATS = [
     ['soul web pairs pair', 'Soul web and every pair', 'souls', {}, 'Every pair in numbers', 'Money trail'],
     ['net worth over time chart graph', 'Net worth over time', 'graphs', { metric: 'netWorth' }, '', 'Finance'],
     ['souls per minute net worth change per minute', 'Net worth change per minute', 'graphs', { metric: 'netWorth', rate: 'minute' }, '', 'Finance, Per minute'],
-    ['soul source sources treasure rift urn bosses buildings mid boss camps neutrals neutral camps lane creeps troopers where souls came from', 'Where souls came from', 'graphs', { metric: 'netWorth' }, 'What each soul source is', 'Finance'],
+    ['soul source sources treasure rift urn bosses buildings mid boss camps neutrals neutral camps sinner sinners sacrifice soul bags lane creeps troopers where souls came from', 'Where souls came from', 'graphs', { metric: 'netWorth' }, 'What each soul source is', 'Finance'],
     ['hero damage over time', 'Hero damage over time', 'graphs', { metric: 'playerDamage' }, '', 'Finance'],
     ['damage taken over time', 'Damage taken over time', 'graphs', { metric: 'playerDamageTaken' }, '', 'Finance'],
     ['objective damage over time', 'Objective damage over time', 'graphs', { metric: 'bossDamage' }, '', 'Finance'],
