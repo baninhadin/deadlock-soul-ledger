@@ -214,7 +214,7 @@ function heroCard(name) {
     return heroCards[name]?.card || '';
 }
 
-function renderPage(template, matchId) {
+function renderPage(template, matchId, kind = 'home') {
     const { friends: items, byId, names } = lists();
     const m = matchId && (byId.get(matchId) || lists().everyId.get(matchId) && { id: matchId, started: lists().everyId.get(matchId).started, who: Object.fromEntries(Object.entries(lists().everyId.get(matchId).card?.p || {}).slice(0, 4).map(([x, v]) => [x, [v[0], v[1] === lists().everyId.get(matchId).card.win ? 1 : 0]])) });
     const url = m ? `${SITE}/?match=${m.id}` : `${SITE}/`;
@@ -231,7 +231,7 @@ function renderPage(template, matchId) {
         .replace(/(<meta property="og:url" content=")[^"]*"/, `$1${url}"`)
         .replace(/(<meta property="og:image" content=")[^"]*"/, (all, start) => { const art = m && heroCard(Object.values(m.who)[0]?.[0]); return art ? `${start}${SITE}/${art}"` : all; })
         .replace(/(<link rel="canonical" href=")[^"]*"/, `$1${url}"`)
-        .replace('<body>', m ? '<body data-page="match">' : '<body>')
+        .replace('<body>', `<body data-page="${matchId ? 'match' : kind}">`)   // so the first paint already has the right layout: no jump when the script starts
         .replace('<!--ssr-->', `<section class="ssr"><h2>${m ? `Match No. ${m.id}` : 'Latest editions'}</h2><p>${escapeHtml(blurb)}</p><ul>${recent}</ul></section>`)
         // the match the page opens first is requested while the script is still downloading
         .replace('</head>', `<link rel="preload" as="fetch" href="${first ? `/api/match/${first}` : '/api/recent'}" crossorigin>\n</head>`);
@@ -427,10 +427,11 @@ export function createWebHandler({ admin, health, fetcher }) {
             const wanted = /^\d{1,12}$/.test(target.searchParams.get('match') || '') ? target.searchParams.get('match') : '';
             const l = lists();
             // rendered once per list refresh; the ETag comes from the content, so an unchanged page is a 304 for returning visitors
-            const key = `page:${wanted}`;
+            const kind = /^\d{3,12}$/.test(target.searchParams.get('player') || '') ? 'player' : 'home';
+            const key = `page:${wanted}:${kind}`;
             let cached = pageCache.get(key);
             if (!cached || cached.at !== l.at || cached.file !== statSync(file).mtimeMs) {
-                const body = renderPage(readFileSync(file, 'utf8'), wanted);
+                const body = renderPage(readFileSync(file, 'utf8'), wanted, kind);
                 const stamp = createHash('md5').update(body).digest('hex').slice(0, 16);
                 cached = { at: l.at, file: statSync(file).mtimeMs, content: await entry(`${key}:${stamp}`, () => ({ body, stamp }), TYPES.html) };
                 pageCache.set(key, cached);
@@ -477,7 +478,7 @@ export function createWebHandler({ admin, health, fetcher }) {
                     found.push(tracked ? { type: 'player', id: account, name: '', games: 0, wins: 0, last: 0, top: [], tracking: true } : { type: 'unknown', id: account });
                 }
                 // a number of match-id length that is not a stored match could still be one: offer to add it, before the guess that it is a player
-                if (!custom) offerNewMatch(found, typed);
+                if (!custom) offerNewMatch(found, typed, lists().index.matches.reduce((n, x) => Math.max(n, Number(x.id)), 0));
                 // say which Steam profile name the result came from, so a stranger with the same name is not taken for someone else
                 if (custom) for (const r of found) if (r.type === 'player' || r.type === 'unknown') r.via = custom;
                 return found;

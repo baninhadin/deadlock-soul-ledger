@@ -756,7 +756,7 @@ body[data-page="match"] .hint { margin: 2px 0 0; font-size: 12px; }
 }
 @media (min-width: 1101px) {
   body[data-page="match"] .story.mapview .board svg { width: min(100%, max(220px, calc(var(--fit) - 40px))); }
-  body[data-page="match"] .story .board svg { width: min(100%, max(220px, calc(var(--fit) - 190px))); }
+  body[data-page="match"] .story .board svg { width: min(100%, max(220px, calc(var(--fit) - 240px))); }
 }
 
 /* the whole portrait shows: it is scaled down to the room, never cut */
@@ -780,7 +780,20 @@ body[data-page="match"] .columns figure > img:first-of-type { object-fit: contai
 .focus-team button { display: flex; align-items: center; gap: 8px; border: 1.5px solid transparent; padding: 3px 6px; text-align: left; font: 600 13px var(--head); text-transform: uppercase; letter-spacing: .03em; }
 .focus-team button[aria-checked="true"] { border-color: var(--rule); background: var(--paper-dark); }
 .focus-team .face { width: 26px; height: 26px; }
-@media (max-width: 700px) { .nav-focus { display: none; } }
+@media (max-width: 700px) { .focus-chip { padding: 3px 8px; } .focus-pop { grid-template-columns: repeat(2, minmax(130px, 1fr)); } }
 /* every tab is at least a screen tall, so the page never shrinks under the scroll position when a short tab is chosen, and the tab bar lands in the same place on all of them */
 body[data-page="match"] #view { min-height: calc(calc(100 * var(--vh1, 1vh)) - var(--nav-h, 46px)); }
 @media (min-width: 701px) { body[data-page="match"] .pick span { white-space: normal; text-overflow: clip; overflow-wrap: anywhere; font-size: 9.5px; line-height: 1.05; letter-spacing: 0; padding: 1px 1px 2px; text-align: center; } }
+.finder ul[role="listbox"].stale { opacity: .45; }
+/* when the tabs need two rows, the groups keep their own width and sit centred, instead of the last group stretching across the window */
+@media (min-width: 701px) and (max-width: 1260px) {
+  #nav { justify-content: center; }
+  #nav .nav-group { flex: 0 1 auto; }
+  #nav .nav-row button { flex: 0 0 auto; }
+}
+:root[data-theme="night"] .stamp { background: #17120ceb; }          /* light-coloured stamp text needs a dark stamp behind it */
+:root[data-theme="night"] .stamp.won { border-color: var(--good); color: var(--good); }
+@media (max-width: 480px) { .hero-table .opt { display: none; } }
+@media (max-width: 700px) { body[data-page="home"] .dateline label.find { display: none; } }
+.nobr { white-space: nowrap; }
+.playtimes-axis { display: flex; justify-content: space-between; margin: 3px 0 0 36px; font: 700 11px var(--head); letter-spacing: .04em; color: var(--dim); }

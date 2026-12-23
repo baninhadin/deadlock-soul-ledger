@@ -3,6 +3,12 @@ export const $ = id => document.getElementById(id);
 
 export const state = { match: null, focus: '', view: 'front', render: null, timer: 0, ui: {}, assets: { heroes: {}, icons: {}, kinds: {} } };
 export const draw = () => state.render();
+/** switch to another tab of the open match. The address gets the new #tab (so Back works) without the browser's popstate, which would reload the whole match */
+export function showView(view) {
+    state.view = view;
+    history.pushState(null, '', `${location.pathname}${location.search}#${view}`);
+    draw();
+}
 export const KINDS = [['gun', 'Gun', 'var(--gun)'], ['spirit', 'Spirit', 'var(--spirit)'], ['melee', 'Melee', 'var(--melee)']];
 
 export const store = {

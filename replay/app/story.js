@@ -108,7 +108,7 @@ export function story(m, focus) {
         if (i === telling) return;
         telling = i;
         const item = feed[i];
-        if (!item) return caption.replaceChildren(h('span', { class: 'dim' }, 'Press play to watch the souls move.'));
+        if (!item) return caption.replaceChildren(h('span', { class: 'dim' }, 'Nothing has changed hands yet. The first move shows up here.'));
         if (item.nodes) return caption.replaceChildren(h('span', { class: 'dim' }, clock(item.t)), ...item.nodes.map(n => n instanceof Node ? n.cloneNode(true) : n));
         say(item.event);
     };
@@ -139,7 +139,7 @@ export function story(m, focus) {
     const caption = h('div', { class: 'caption', 'aria-live': 'polite' });
     const stamp = h('b', { class: 'clock' });
     const say = e => {
-        if (!e) return caption.replaceChildren(h('span', { class: 'dim' }, 'Press play to watch the souls move.'));
+        if (!e) return caption.replaceChildren(h('span', { class: 'dim' }, 'Nothing has changed hands yet. The first move shows up here.'));
         caption.replaceChildren(h('span', { class: 'dim' }, clock(e.t)), ...sentence(m, e), h('strong', { class: side(m, e.to) }, `+${num(e.souls)}`));
     };
 

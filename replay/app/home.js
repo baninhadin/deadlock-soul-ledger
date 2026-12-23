@@ -68,6 +68,7 @@ export function landingPage(data, { go, search, pick }) {
     ];
 }
 
+const views = new Map();
 const SORTS = [['new', 'Newest'], ['kills', 'Most kills'], ['souls', 'Most souls'], ['long', 'Longest']];
 const PAGE = 24;
 
@@ -87,10 +88,10 @@ function formPanel(p) {
     const avg = (n, games) => (n / games).toFixed(1);
     const row = r => h('tr', {}, h('th', { scope: 'row' }, h('span', { class: 'hero-cell' }, face({ teams: {} }, r.hero), r.hero)), h('td', {}, r.games),
         h('td', { class: r.wins / r.games >= .5 ? 'good' : 'bad' }, `${Math.round(r.wins / r.games * 100)}%`),
-        h('td', {}, `${avg(r.k, r.games)} / ${avg(r.d, r.games)} / ${avg(r.a, r.games)}`), h('td', {}, ((r.k + r.a) / Math.max(1, r.d)).toFixed(2)),
+        h('td', { class: 'opt' }, `${avg(r.k, r.games)} / ${avg(r.d, r.games)} / ${avg(r.a, r.games)}`), h('td', {}, ((r.k + r.a) / Math.max(1, r.d)).toFixed(2)),
         h('td', {}, r.timed ? Math.round(r.spm / r.timed).toLocaleString('en-US') : '\u2013'));
     const table = shown => h('table', { class: 'hero-table' },
-        h('thead', {}, h('tr', {}, ['Hero', 'Games', 'Won', 'Average K / D / A', 'KDA', 'Souls a minute'].map(x => h('th', { scope: 'col' }, x)))),
+        h('thead', {}, h('tr', {}, ['Hero', 'Games', 'Won', 'Average K / D / A', 'KDA', 'Souls/min'].map(x => h('th', { scope: 'col', class: x.startsWith('Average') ? 'opt' : undefined }, x)))),
         h('tbody', {}, shown.map(row)));
     return panel('Form and heroes',
         h('div', { class: 'form-line' }, h('span', { class: 'dim' }, `Last ${last.length}, newest first`),
@@ -146,12 +147,15 @@ function habitsPanel(p, go) {
             h('div', {}, h('h3', {}, 'When they play'),
                 h('div', { class: 'playtimes', role: 'img', 'aria-label': 'Matches by weekday and hour' },
                     grid.flatMap((row, d) => [h('span', { class: 'playtimes-day' }, days[d]), ...row.map((n, hour) => h('i', { title: `${days[d]} ${hour}:00, ${n} ${n === 1 ? 'match' : 'matches'}`, style: n ? `background: color-mix(in srgb, var(--rule) ${Math.round(18 + 82 * n / top)}%, transparent)` : '' }))])),
+                h('div', { class: 'playtimes-axis', 'aria-hidden': 'true' }, ['0:00', '6:00', '12:00', '18:00', '24:00'].map(x => h('span', {}, x))),
                 h('p', { class: 'dim' }, 'Hours are in your own time zone.'))));
 }
 
 export function playerPage(p, ctx) {
     const { go, unlock } = ctx;
-    const state = { result: 'all', stage: 'all', hero: '', sort: 'new', limit: PAGE };
+    // the choices (filters, sort, how many shown) survive the page redrawing itself as new data comes in, and coming back to the file
+    const state = views.get(p.id) || { result: 'all', stage: 'all', hero: '', sort: 'new', limit: PAGE };
+    views.set(p.id, state);
     const grid = h('div', { class: 'cards' });
     const filters = h('div', { class: 'chips filters', role: 'group', 'aria-label': 'Filter matches' });
     const more = h('p', { class: 'more-row' });

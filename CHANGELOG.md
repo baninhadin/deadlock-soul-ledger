@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.9.8] - 2026-12-23
+A full pass with the mouse and keyboard over every tab, sub-tab and page, in two browsers, at six window sizes, in both themes.
+
+- **Choosing a tab no longer reloads the match.** The address hash used to fire a popstate that fetched the whole match again and flashed the "setting the type" screen on every click: the jump up and down you saw. Tabs now use the history without it, so Back steps through tabs and a tab opens with no fetch
+- **Back and Forward** return to where you were on the front desk and a player's file, and a player's filters, sort and shown count survive the page refreshing itself
+- **Nothing jumps while a page loads:** the front desk and player page know their layout from the first paint, the Friends tab keeps its room for the hero row, the Finance chart reserves its space, and the other tabs' code is fetched in the background
+- **Search:** results are dimmed while a new answer is on its way and Enter ignores them; a known player's Steam id is no longer also offered as a match; "Find a stat" is named
+- **Smaller things:** a hover card taller than the window is scaled to fit; a time followed by a full stop no longer wraps the full stop onto its own line; the tab groups sit centred when they need two rows; the focused hero chip also shows on phones; the front desk and hero table fit a phone; night theme stamps are readable; the missing-match page has a way back instead of "Try again"; hours are labelled under the play-time heatmap; the replay caption no longer says "press play" while it is playing
+- `replay/ux_crawl.mjs`: the interactive crawler used for this pass
+
 ## [0.9.7] - 2026-12-23
 - **Sinner's Sacrifice is solved.** It is 15 destructible objects at fixed spots on the map, and destroying one drops soul orbs that the game files under Neutrals. In the match that raised the question, Rem got 6,873 souls from it and only 1,034 from camps. Across all stored matches it is 21 percent of everything under Neutrals
 - The Finance tab now splits the Neutrals bar into **Neutral camps, Sinner's Sacrifice, Mid Boss, other neutral creatures and soul bags picked up**, from the soul payments in the replay (a new `income` slice, rebuilt for the 384 stored matches with `node replay/backfill_income.mjs`). Souls the payments do not explain show as "Neutrals, not itemised"

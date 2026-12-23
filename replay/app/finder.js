@@ -61,6 +61,8 @@ const remember = item => {
 };
 
 /** `search(text)` returns results; `onPick(item)` gets the one chosen. */
+const freshen = list => { list.classList.remove('stale'); return list; };
+
 export function finder(input, list, { search, onPick }) {
     let items = [], active = -1, timer = 0, ticket = 0;
     const answers = new Map();                                   // text -> { at, found }: typing the same thing again costs nothing
@@ -82,7 +84,7 @@ export function finder(input, list, { search, onPick }) {
     };
     const paint = text => {
         const id = n => `${list.id}-${n}`;
-        list.replaceChildren(...(items.length
+        freshen(list).replaceChildren(...(items.length
             ? items.map((item, i) => h('li', { id: id(i), role: 'option', 'aria-selected': 'false', onmousedown: event => { event.preventDefault(); pick(item); } }, describe(item)))
             : [h('li', { class: 'finder-note', role: 'presentation' }, notice(...nothing(text)))]));
         list.hidden = false;
@@ -92,22 +94,23 @@ export function finder(input, list, { search, onPick }) {
         clearTimeout(timer);
         const text = input.value.trim();
         if (!text) { close(); return; }
+        list.classList.add('stale');                      // what is listed answers the old text: dimmed, and Enter ignores it, until the new answer arrives
         const slow = /^[A-Za-z0-9_-]{2,64}$/.test(text) && !/^\d+$/.test(text) || steamLink(text);
         const known = answers.get(text.toLowerCase());
         timer = setTimeout(async () => {
             const mine = ++ticket;
             let found;
             // a custom profile link is looked up at Steam, which can take a second: say so
-            const looking = setTimeout(() => { if (mine === ticket) { items = []; list.replaceChildren(h('li', { class: 'finder-note', role: 'presentation' }, notice('wait', 'Looking\u2026', 'Checking that with Steam.'))); list.hidden = false; input.setAttribute('aria-expanded', 'true'); } }, 350);
+            const looking = setTimeout(() => { if (mine === ticket) { items = []; freshen(list).replaceChildren(h('li', { class: 'finder-note', role: 'presentation' }, notice('wait', 'Looking\u2026', 'Checking that with Steam.'))); list.hidden = false; input.setAttribute('aria-expanded', 'true'); } }, 350);
             try {
                 if (known && Date.now() - known.at < 30000) found = known.found;
                 else { found = await search(text); answers.set(text.toLowerCase(), { at: Date.now(), found }); if (answers.size > 40) answers.delete(answers.keys().next().value); }
             }
-            catch { clearTimeout(looking); if (mine === ticket) { items = []; list.replaceChildren(h('li', { class: 'finder-note', role: 'presentation' }, notice('warn', 'Search is not answering', 'Check your connection and keep typing to try again.'))); list.hidden = false; } return; }
+            catch { clearTimeout(looking); if (mine === ticket) { items = []; freshen(list).replaceChildren(h('li', { class: 'finder-note', role: 'presentation' }, notice('warn', 'Search is not answering', 'Check your connection and keep typing to try again.'))); list.hidden = false; } return; }
             clearTimeout(looking);
             if (mine !== ticket) return;                   // a newer search is already on its way
             items = found.filter(item => item.type !== 'hint');
-            if (!items.length && found.length) { list.replaceChildren(...found.map(hint => h('li', { class: 'finder-note', role: 'presentation' }, describe(hint)))); list.hidden = false; input.setAttribute('aria-expanded', 'true'); return; }
+            if (!items.length && found.length) { freshen(list).replaceChildren(...found.map(hint => h('li', { class: 'finder-note', role: 'presentation' }, describe(hint)))); list.hidden = false; input.setAttribute('aria-expanded', 'true'); return; }
             paint(text);
             if (items.length === 1) mark(0);
         }, known && Date.now() - known.at < 30000 ? 0 : slow ? 550 : 150);
@@ -118,6 +121,7 @@ export function finder(input, list, { search, onPick }) {
             event.preventDefault();
             mark((active + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length);
         } else if (event.key === 'Enter') {
+            if (list.classList.contains('stale')) { event.preventDefault(); return; }
             if (!list.hidden && items.length && (input.value.trim() || active >= 0)) {
                 event.preventDefault();
                 // adding a player or a match changes things: with more than one choice, Enter waits until one is picked with the arrows or the mouse
@@ -131,7 +135,7 @@ export function finder(input, list, { search, onPick }) {
         items = recents();
         if (!items.length) return;
         const id = n => `${list.id}-${n}`;
-        list.replaceChildren(h('li', { class: 'finder-note recent-head', role: 'presentation' }, h('span', {}, 'Recent'),
+        freshen(list).replaceChildren(h('li', { class: 'finder-note recent-head', role: 'presentation' }, h('span', {}, 'Recent'),
             h('button', { type: 'button', class: 'recent-clear', onmousedown: event => { event.preventDefault(); store.set(RECENT, '[]'); items = []; close(); } }, 'Clear')),
             ...items.map((item, i) => h('li', { id: id(i), role: 'option', 'aria-selected': 'false', onmousedown: event => { event.preventDefault(); pick(item); } }, describe(item))));
         list.hidden = false;

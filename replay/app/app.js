@@ -1,4 +1,4 @@
-import { $, h, store, state, draw, tint, heroArt, teamName, face } from './core.js';
+import { $, h, store, state, draw, showView, tint, heroArt, teamName, face } from './core.js';
 import { yourStory, section, ticker } from './press.js';
 import { matchPage } from './front.js';
 import { scoreboard, souls, damage } from './views-a.js';
@@ -108,24 +108,20 @@ addEventListener('click', event => { const menu = document.querySelector('.focus
 
 function chrome() {
     const m = state.match;
+    $('nav').style.display = '';
     // four groups with a small heading each; a tooltip on every tab says what is inside
     $('nav').replaceChildren(...GROUPS.map(([name, keys]) => h('div', { class: 'nav-group', role: 'group', 'aria-label': name },
         h('span', { class: 'nav-cap' }, name),
         h('div', { class: 'nav-row' }, keys.filter(key => VIEWS[key]).map(key =>
-            h('button', { type: 'button', title: HINTS[key], 'aria-pressed': String(state.view === key), onpointerenter: () => { if (VIEWS[key][2] && ready[key] === undefined) viewFunction(key); }, onclick: () => { state.view = key; location.hash = key; draw(); settle(); } }, VIEWS[key][0]))))).filter(g => g.querySelector('button')));
+            h('button', { type: 'button', title: HINTS[key], 'aria-pressed': String(state.view === key), onpointerenter: () => { if (VIEWS[key][2] && ready[key] === undefined) viewFunction(key); }, onclick: () => { showView(key); settle(); } }, VIEWS[key][0]))))).filter(g => g.querySelector('button')));
     if (m && state.view !== 'friends') $('nav').append(focusChip(m));
     $('statfind').hidden = !state.match;
     // on a phone the menu is one row: keep the chosen tab in sight
     const chosen = $('nav').querySelector('[aria-pressed="true"]');
     if (chosen) $('nav').scrollLeft += chosen.getBoundingClientRect().left - $('nav').getBoundingClientRect().left - ($('nav').clientWidth - chosen.offsetWidth) / 2;
-    // the hero picker belongs to one match: the Friends page has no use for its band
-    $('heroes').style.display = state.view === 'friends' ? 'none' : '';
-    if (state.view === 'friends') {
-        $('score').replaceChildren();
-        $('heroes').replaceChildren();
-        $('edition').textContent = 'The friends edition';
-        return;
-    }
+    // the hero picker belongs to one match: the Friends page has no use for it, but its band keeps its room (hidden, not removed) so the page does not jump between tabs
+    const friends = state.view === 'friends';
+    $('heroes').style.visibility = $('score').style.visibility = friends ? 'hidden' : '';
     if (!m) return;
     const pick = x => h('button', {
         type: 'button', role: 'radio', class: 'pick', 'aria-checked': String(state.focus === x), style: tint(m, x),
@@ -190,8 +186,8 @@ const loader = () => h('div', { class: 'ld', role: 'status', 'aria-live': 'polit
     h('div', { class: 'ld-box' }, h('b', {}, 'Setting the type'), h('i', {}), h('span', {}, 'The match is coming off the press')),
     h('span', { class: 'sr-only' }, 'Loading the match'));
 
-const note = (text, retry) => $('view').replaceChildren(h('div', { class: 'note', role: retry ? 'alert' : 'status', 'aria-live': 'polite' },
-    h('p', { class: 'dim' }, text), retry && h('button', { type: 'button', onclick: retry }, 'Try again')));
+const note = (text, retry, home = false) => $('view').replaceChildren(h('div', { class: 'note', role: retry ? 'alert' : 'status', 'aria-live': 'polite' },
+    h('p', { class: 'dim' }, text), retry && h('button', { type: 'button', onclick: retry }, 'Try again'), home && h('p', {}, to(go, {}, { class: 'back' }, 'Back to the front desk'))));
 
 /** fetch that survives a shaky connection: retries network failures and 5xx, explains the rest */
 async function getJson(url, tries = 3) {
@@ -232,7 +228,9 @@ async function load(id) {
         // a match that was asked for but is not read yet: say where it is and open it by itself when it is ready
         const waiting = error.final && await getJson('/api/search?q=' + id, 1).then(found => found.find(x => x.type === 'match' && String(x.id) === String(id))).catch(() => null);
         if (waiting && state.loading === id) { waitingPage(id, waiting); return; }
-        note(error.message, () => load(id));
+        $('nav').style.display = 'none'; $('statfind').hidden = true;        // no match, so no tabs to choose from
+        // a match that is not in the archive will not appear by trying again: offer the way out instead
+        note(error.message, error.final ? null : () => load(id), !!error.final);
         return;
     }
     if (state.loading !== id) return;   // you opened something else meanwhile
@@ -246,11 +244,15 @@ async function load(id) {
     matchLine(match, id);
     draw();
     settle(true);
+    // fetch the code of the other tabs while the first one is being read, so choosing one never shows the "setting the type" screen for a moment
+    clearTimeout(state.prefetch);
+    state.prefetch = setTimeout(() => { for (const key of Object.keys(VIEWS)) if (VIEWS[key][2] && ready[key] === undefined) viewFunction(key); }, 900);
 }
 
 /** the page for a match that is in the queues: where it is, and it opens by itself once its replay has been read */
 function waitingPage(id, item) {
     const [label, text] = STATUS[item.status] || STATUS.waiting;
+    $('nav').style.display = 'none'; $('statfind').hidden = true;
     $('view').replaceChildren(h('div', { class: 'note', role: 'status', 'aria-live': 'polite' },
         h('h2', { class: 'splash' }, `Match No. ${id}`),
         h('p', {}, h('span', { class: `chip st-${item.status}` }, label)),
@@ -291,12 +293,25 @@ const today = () => 'Late edition, ' + new Date().toLocaleDateString('en-US', { 
 const search = text => getJson('/api/search?q=' + encodeURIComponent(text), 1);
 
 /** open a match, a player's file, or (no parameters) the front desk, without reloading the page */
+// Back and Forward return to where you were on the front desk and a player's file, however far down you had scrolled
+history.scrollRestoration = 'manual';
+const scrolls = new Map();
+let here = location.pathname + location.search, restoring = false;
 function go(params = {}) {
+    scrolls.set(here, scrollY);
     const url = new URL(location.href);
     url.search = new URLSearchParams(params).toString();
     url.hash = '';
     history.pushState(null, '', url);
+    here = url.pathname + url.search;
+    restoring = false;
     scrollTo(0, 0);
+    route();
+}
+function back() {
+    scrolls.set(here, scrollY);
+    here = location.pathname + location.search;
+    restoring = true;
     route();
 }
 /** a message that goes by itself: tone is ok, info or problem; a problem stays longer and says what to do */
@@ -368,6 +383,10 @@ function route() {
     applyFit();
     if (match) {
         state.view = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'front';
+        // Back or Forward between two tabs of the match that is already open: just show the tab, do not fetch the match again
+        const opened = `${match}|${player}`;
+        if (state.match && state.openedKey === opened) { state.render(); return; }          // (route has its own, later, local named draw)
+        state.openedKey = opened;
         load(match);
         return;
     }
@@ -380,7 +399,7 @@ function route() {
     document.title = player ? 'Player file | The Soul Ledger' : 'The Soul Ledger: who gave souls to whom in Deadlock';
     $('view').replaceChildren(loader());
     const ticket = state.page = (state.page || 0) + 1;
-    const draw = (promise, page) => promise.then(data => { if (ticket === state.page) $('view').replaceChildren(...page(data)); },
+    const draw = (promise, page) => promise.then(data => { if (ticket === state.page) { $('view').replaceChildren(...page(data)); if (restoring) { restoring = false; scrollTo(0, scrolls.get(here) || 0); } } },
         error => { if (ticket === state.page) $('view').replaceChildren(...missing(error.message, desk)); });
     if (player) {
         draw(getJson(`/api/player/${player}?t=${Date.now()}`), data => { state.lastPlayer = JSON.stringify(data); return playerPage(data, desk); });
@@ -419,12 +438,11 @@ async function start() {
     statFinder($('stat-input'), $('stat-list'), entry => {
         if (!state.match || !VIEWS[entry.view]) return;
         Object.assign(state.ui, entry.ui);
-        state.view = entry.view; location.hash = entry.view;
-        draw();
+        showView(entry.view);
         settle();
         reveal(entry.find);
     });
-    addEventListener('popstate', route);
+    addEventListener('popstate', back);
     route();
 }
 

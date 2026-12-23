@@ -47,5 +47,7 @@ assert.deepEqual(offerNewMatch([{ type: 'unknown', id: '158544856' }], '15854485
 assert.deepEqual(offerNewMatch([{ type: 'match', id: '158544856' }], '158544856').map(r => r.type), ['match'], 'a stored match is not offered twice');
 assert.deepEqual(offerNewMatch([], '1234').map(r => r.type), [], 'too short for a match id');
 assert.deepEqual(offerNewMatch([], '1144439143').map(r => r.type), [], 'ten digits is a Steam account id, not a match');
+assert.deepEqual(offerNewMatch([], '231202666', 158991295).map(r => r.type), [], 'far above the newest match id: cannot be a match');
+assert.deepEqual(offerNewMatch([], '158995000', 158991295).map(r => r.type), ['newmatch'], 'just above the newest match id: could be one that just ended');
 assert.deepEqual(offerNewMatch([{ type: 'player', id: '158544856' }], '158544856').map(r => r.type), ['player', 'newmatch'], 'a known player stays first');
 console.log('search works');

@@ -1,4 +1,4 @@
-import { KINDS, state, draw, h, s, panel, table, bars, legend, toggle, choice, loadSlice, clocks, mitigation, lineChart, tip, num, short, signed, pct, clock, total, hero, side, color, teamName, face, icon, named, heroArt, nice } from './core.js';
+import { KINDS, state, draw, showView, h, s, panel, table, bars, legend, toggle, choice, loadSlice, clocks, mitigation, lineChart, tip, num, short, signed, pct, clock, total, hero, side, color, teamName, face, icon, named, heroArt, nice } from './core.js';
 
 const kindColor = Object.fromEntries(KINDS.map(([key, , c]) => [key, c]));
 
@@ -206,7 +206,7 @@ const byHero = (m, title, names, empty) => {
 };
 /** the detail of these figures is in Ballistics, so it is not drawn twice */
 const elsewhere = (focus, type, what) => panel(null, h('p', {}, `${what} in Ballistics, next to the rest of the damage figures.`),
-    h('button', { type: 'button', class: 'go', onclick: () => { state.ui.damageType = type; state.view = 'damage'; location.hash = 'damage'; draw(); scrollTo(0, 0); } }, `Open ${focus}\u2019s Ballistics`));
+    h('button', { type: 'button', class: 'go', onclick: () => { state.ui.damageType = type; showView('damage'); scrollTo(0, 0); } }, `Open ${focus}\u2019s Ballistics`));
 
 function breakdown(m, focus, metric, title) {
     switch (metric) {
@@ -271,6 +271,7 @@ function secondBySecond(m, focus, metric, title, perMinute, snapshots) {
     const key = SECOND_BY_SECOND[metric];
     if (!m.rich) return box;
     if (!key) return h('div', {}, snapshots, h('p', { class: 'dim' }, `${title} is only recorded every 3 minutes. Net worth, hero damage, objective damage, healing, denies, kills, deaths and assists are drawn second by second.`));
+    box.style.minHeight = '440px';                   // the room the chart will take, so nothing below it moves when it arrives
     loadSlice(m, 'series').then(series => {
         if (!series || !box.isConnected) return;
         const only = heroesShown(m), several = only.length < 12;

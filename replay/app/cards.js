@@ -97,8 +97,13 @@ export function installCards() {
             shown = target;
         }
         card.hidden = false;
-        card.style.left = Math.max(8, Math.min(event.clientX + 18, innerWidth - card.offsetWidth - 8)) + 'px';
-        card.style.top = Math.max(8, Math.min(event.clientY + 14, innerHeight - card.offsetHeight - 8)) + 'px';
+        // a card taller than the window (an item with many upgrades on a short screen) is scaled down to fit instead of running off the bottom
+        const k = card.offsetHeight > innerHeight - 16 ? Math.max(.5, (innerHeight - 16) / card.offsetHeight) : 1;
+        card.style.transformOrigin = '0 0';
+        card.style.transform = k < 1 ? `scale(${k})` : '';
+        const w = card.offsetWidth * k, tall = card.offsetHeight * k;
+        card.style.left = Math.max(8, Math.min(event.clientX + 18, innerWidth - w - 8)) + 'px';
+        card.style.top = Math.max(8, Math.min(event.clientY + 14, innerHeight - tall - 8)) + 'px';
     });
     document.addEventListener('pointerleave', hide);
     addEventListener('scroll', hide, { passive: true });
