@@ -122,9 +122,14 @@ async function replayUrl(id, startedSeconds, allowSteam) {
     } catch (error) { if (error.status !== 404) throw error; }
     const now = Date.now();
     const asks = (getMeta('steam_asks', [])).filter(t => now - t < 3600e3);
-    // the 3 lookups an hour are kept for the newest matches: an older one never spends them while a newer one is waiting
-    if (!allowSteam || asks.length >= STEAM_KEYS_PER_HOUR || now / 1000 - startedSeconds > ONLY_ASK_STEAM_YOUNGER_THAN_S) { setMeta('steam_asks', asks); return null; }
+    // the 3 lookups an hour are kept for the newest matches: an older one never spends them while a newer one is waiting.
+    // Two more rules, from a match that waited 30 minutes for a key because an old match with no key had spent all three while it was still being played:
+    // a match that Steam has just failed to find is not asked again for two hours, and one of the three an hour is always kept for a match from the last four hours
+    const tried = Object.fromEntries(Object.entries(getMeta('steam_tried', {})).filter(([, t]) => now - t < 24 * 3600e3));
+    const fresh = now / 1000 - startedSeconds < 4 * 3600;
+    if (!allowSteam || asks.length >= STEAM_KEYS_PER_HOUR - (fresh ? 0 : 1) || now - (tried[id] || 0) < 2 * 3600e3 || now / 1000 - startedSeconds > ONLY_ASK_STEAM_YOUNGER_THAN_S) { setMeta('steam_asks', asks); return null; }
     setMeta('steam_asks', [...asks, now]);
+    setMeta('steam_tried', { ...tried, [id]: now });
     try { const found = (await getJson(url)).demo_url; return found ? { url: found, source: 'deadlock-api, looked up at Steam' } : null; } catch (error) { if (error.status === 404 || error.status === 429) return null; throw error; }
 }
 
@@ -243,7 +248,7 @@ export function createFetcher(log, { bot } = {}) {
     }
 
     /** The key queue: matches that were asked for and have no key yet. Asks deadlock-api's database (no real limit), keeps the 3 Steam lookups an hour
-     *  for the newest, and never uses our own bot unless the 'botKeys' setting is on (the PC's own matches reach the database through the ingest tool). */
+     *  for the newest, and uses our own bot only for the owner's matches, unless the 'botKeys' setting is switched off (the ingest tool often delivers only the metadata key, not the replay key). */
     let resolving = false;
     async function resolveKeys() {
         const now = Date.now();
@@ -254,7 +259,7 @@ export function createFetcher(log, { bot } = {}) {
             status.keying = id;
             looked++;
             try {
-                const key = await replayUrl(id, started / 1000, newestWaiting(now - 21 * 86400e3, ownerAccount()).includes(id)) || (getMeta('botKeys', false) ? await botKey(id, started) : null);
+                const key = await replayUrl(id, started / 1000, newestWaiting(now - 21 * 86400e3, ownerAccount()).includes(id)) || (getMeta('botKeys', true) ? await botKey(id, started) : null);
                 if (key) { saveKey(id, key.url, key.source); found++; }
                 else setState(id, 'no_key', { note: 'no replay key yet', retryAfter: now + (now - started < 24 * 3600e3 ? RETRY_NEW_MATCH_MS : RETRY_NO_KEY_MS) });
             } catch (error) { log(`${id}  key lookup failed: ${error.message}`); setState(id, 'no_key', { note: 'key lookup failed, will retry', retryAfter: Date.now() + 120e3 }); }
@@ -288,7 +293,7 @@ export function createFetcher(log, { bot } = {}) {
             }
             // a key saved from an earlier read needs nobody to be asked
             const saved = db.prepare('SELECT replay_url AS url, key_source AS source FROM matches WHERE id = ?').get(id);
-            const found = saved?.url ? saved : await replayUrl(id, started / 1000, !upgrade && newestWaiting(Date.now() - 21 * 86400e3, ownerAccount()).includes(id)) || (getMeta('botKeys', false) ? await botKey(id, started) : null);
+            const found = saved?.url ? saved : await replayUrl(id, started / 1000, !upgrade && newestWaiting(Date.now() - 21 * 86400e3, ownerAccount()).includes(id)) || (getMeta('botKeys', true) ? await botKey(id, started) : null);
             if (!found) {
                 if (upgrade) {
                     // after 21 days Steam hands out no more keys, so a match with no saved key stays with its old data

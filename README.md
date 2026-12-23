@@ -109,7 +109,7 @@ An unlocked match goes through two queues that run side by side and are both cou
 
 Priority in the download queue, highest first: the PC's own matches from the last 24 hours, then matches visitors unlocked, then the PC's older ones, then upgrades. Added players never delay the PC's own matches.
 
-The PC's own matches do not use the Steam bot for keys: run [deadlock-api-ingest](https://github.com/deadlock-api/deadlock-api-ingest) on the PC (see above) and the keys reach deadlock-api's database by themselves. To let the bot ask for keys too, set the `botKeys` setting to `true`.
+The PC's own matches ask for their replay key in this order: deadlock-api's database (fed by [deadlock-api-ingest](https://github.com/deadlock-api/deadlock-api-ingest) on the PC, which often has only the metadata key and not the replay key), then deadlock-api's Steam lookup (3 an hour, one of them kept for a match from the last four hours, and a match Steam could not find is not asked again for two hours), then the Steam bot, which only ever asks for the owner's matches, three tries each. Set the `botKeys` setting to `false` to switch the bot off
 
 A match that only visitors asked for (no followed player in it) and nobody has opened for 14 days loses its data, as long as Valve still has the replay (28 days), and asking for it again queues it afresh. The `expireDays` setting changes the 14, and 0 turns this off.
 

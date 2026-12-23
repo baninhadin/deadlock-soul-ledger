@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.9.9] - 2026-12-23
+- **Replay keys for your own matches:** the Steam lookups (3 an hour) can no longer be used up by an old match that Steam cannot find: one of the three is always kept for a match from the last four hours, and a match Steam has just failed to find is not asked again for two hours. This happened to a 43-minute match that waited for a key because a 17-hour-old match with no key had used all three while it was being played
+- The Steam bot is the fallback again for the owner's own matches (three tries each, as before), because the ingest tool often delivers only the metadata key, not the replay key. `botKeys` set to false switches it off
+- A match whose replay key exists nowhere yet is shown as waiting for a key until deadlock-api or the game provides one: opening the match in the game's own match history makes the game request it
+
 ## [0.9.8] - 2026-12-23
 A full pass with the mouse and keyboard over every tab, sub-tab and page, in two browsers, at six window sizes, in both themes.
 
