@@ -3,7 +3,7 @@
 [![CI](https://github.com/baninhadin/deadlock-soul-ledger/actions/workflows/ci.yml/badge.svg)](https://github.com/baninhadin/deadlock-soul-ledger/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Deadlock match analysis built from the replay itself: who gave souls to whom, every fight, every ability and item, damage by source, stacks, and a 1920s-newspaper viewer for it all. Statlocker-style stats, but read from the full replay rather than the post-match summary.
+Deadlock match analysis built from the replay itself: who gave souls to whom, every fight, every ability and item, damage by source, stacks, and a 1920s-newspaper viewer for it all. Statlocker-style stats, but focused on one match at a time and read from the full replay rather than the post-match summary. What every number means, checked against real replays, is in [docs/STATS.md](docs/STATS.md).
 
 **Live site:** https://deadlock.tole.lol
 
@@ -18,7 +18,10 @@ Not affiliated with or endorsed by Valve. Deadlock and its art belong to Valve. 
 - **Money trail:** who fed whom, kills and soul bags, as a web and a table
 - **Ballistics:** damage, healing, blocked damage and crowd control by source, and the stacks that build up all match (Bebop's bomb, Vindicta's ult, Trophy Collector)
 - **Box score:** the game's own numbers, with a switch for players only, everything else, or both, so you can see what each one counts
-- **Finance, obituaries, war report, streets, shopping, crime map** and a friends view
+- **Finance:** net worth and other stats over time, and where every soul came from. The game files four different things under "Neutrals" (jungle camps, the Mid Boss, soul bags you pick up, and the orbs of Sinner's Sacrifice); Soul Ledger splits them
+- **Obituaries, war report, streets, shopping, crime map** and a friends view
+- **Player files** for anyone: add a Steam id and their last 30 days appear from their match history (record, heroes, streaks, when they play); you unlock the matches whose replays you want read
+- **A "find a stat" box** that jumps to the tab holding any number you are looking for
 
 <table>
   <tr>
@@ -44,10 +47,11 @@ Screenshots use a real match with every player name replaced.
 ## How a match gets in
 A match needs its replay, and a replay needs a key (a "salt") from Valve. Soul Ledger asks for keys in this order and stops at the first that answers:
 
-1. **deadlock-api's key database.** Community tools collect salts into a shared database; we ask it for each match. Free, no meaningful limit, covers most matches.
-2. **deadlock-api asking Steam for us.** Capped at 3 lookups an hour, spent on the newest matches first.
-3. **A Steam bot of your own** (optional): for your matches only, as a last resort. See below.
-4. **A `.dem` file you already have.** Watch the match in Deadlock and the file lands in `Deadlock/game/citadel/replays`. Soul Ledger notices it and reads it.
+1. **The ingest tool on the same PC** (see below). It reads the key out of the running game a couple of minutes after a match ends and saves it in a file; Soul Ledger reads that file. This is why your own matches are ready in about 10 minutes.
+2. **deadlock-api's key database.** Community tools collect salts into a shared database; we ask it for each match. Free, no meaningful limit. Keys for matches nobody's game saw arrive late, often hours.
+3. **deadlock-api asking Steam for us.** Capped at 3 lookups an hour, spent on matches people asked for first, then the newest.
+4. **A Steam bot of your own** (optional): for your matches only, three tries each.
+5. **A `.dem` file you already have.** Watch the match in Deadlock and the file lands in `Deadlock/game/citadel/replays`. Soul Ledger notices it and reads it.
 
 With a key, the replay downloads from Valve's CDN (300 to 600 MB), is read once, and is deleted. Valve removes replays after about 30 days, so a match with no key by then is marked expired and cannot be recovered.
 

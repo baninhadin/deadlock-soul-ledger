@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.0] - 2026-12-24
+First public release.
+
+- A final pass before sharing: the public address was checked from outside (pages, API, blocked admin and friends list, headers, write protection), the interactive crawler was run on the real site and the anonymised demo at four window sizes in both themes, and the README was brought up to date (key order, features, new screenshots taken from the anonymised demo match)
+- An example id in one test was replaced with a neutral number
+
 ## [0.9.10] - 2026-12-23
 - **Your own matches get their replay key within minutes of ending, from the ingest tool's own file.** The tool reads the key out of the running game and writes it to `%APPDATA%\deadlock-api-ingest\fetched-salts.jsonl`; the site now reads that file first. A 43-minute match had waited over 30 minutes because deadlock-api returned only its metadata key, while the replay had been on Valve's server since two minutes after the end. In the last 39 matches you played, the key arrived within 20 minutes every time (median 8); friends' matches without a game on this PC took a median 11 hours, from the database
 - A test for reading that file
