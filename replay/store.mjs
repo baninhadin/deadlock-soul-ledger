@@ -4,7 +4,8 @@
 import { makeCard } from './card.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { brotliCompressSync, brotliDecompressSync, constants } from 'node:zlib';
+import { promisify } from 'node:util';
+import { brotliCompress, brotliCompressSync, brotliDecompressSync, constants } from 'node:zlib';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -153,21 +154,25 @@ export function sweepExcluded() {
     return n;
 }
 
-/** Stores a read match and records what the lists need from it. `text` is the JSON the reader wrote. */
-export function saveMatch(id, text, note = '', richText = '') {
+const brotli = promisify(brotliCompress);
+const pack = (json, quality) => brotli(json, { params: { [constants.BROTLI_PARAM_QUALITY]: quality, [constants.BROTLI_PARAM_SIZE_HINT]: json.length } });
+
+/** Stores a read match and records what the lists need from it. The full extract can stay a Buffer. */
+export async function saveMatch(id, text, note = '', richText = '') {
     const d = JSON.parse(text);
     const card = JSON.stringify(makeCard(d));
     const why = whyExcluded(d);
     if (why) { run(`INSERT INTO matches (id, started, status) VALUES (?, ?, 'excluded') ON CONFLICT(id) DO NOTHING`, id, d.started * 1000); exclude(id, why); return why; }
     const who = {};
     for (const [hero, account] of Object.entries(d.accounts || {})) if (account) who[account] = [hero, d.teams[hero] === d.winner ? 1 : 0];
-    const packed = brotliCompressSync(Buffer.from(text), { params: { [constants.BROTLI_PARAM_QUALITY]: 10, [constants.BROTLI_PARAM_SIZE_HINT]: text.length } });
+    // Let the site answer requests during compression. Finish both before replacing either file.
+    const packed = await pack(text, 10);
+    const packedRich = richText?.length ? await pack(richText, 9) : null;
     const target = blobPath(id), temporary = `${target}.tmp`;
     writeFileSync(temporary, packed);
     renameSync(temporary, target);
     let rich = 0;
-    if (richText) {
-        const packedRich = brotliCompressSync(Buffer.from(richText), { params: { [constants.BROTLI_PARAM_QUALITY]: 9, [constants.BROTLI_PARAM_SIZE_HINT]: richText.length } });
+    if (packedRich) {
         const richTarget = richPath(id);
         writeFileSync(`${richTarget}.tmp`, packedRich);
         renameSync(`${richTarget}.tmp`, richTarget);

@@ -2,8 +2,8 @@
 // reads each with replay.mjs, keeps the small result in the store and deletes the 250 MB file.
 // A match shared by several friends is fetched once. Matches already sitting in the game's replay folder are read from there.
 import { execFile, spawn } from 'node:child_process';
-import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, statfsSync, watch } from 'node:fs';
-import { open } from 'node:fs/promises';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, rmSync, statSync, statfsSync, watch } from 'node:fs';
+import { open, readFile } from 'node:fs/promises';
 import { constants as osConstants, setPriority } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -54,12 +54,16 @@ function readReplay(file, id, note) {
         child.on('error', reject);
         child.on('close', code => {
             clearTimeout(timer);
-            try {
-                if (code !== 0 || !existsSync(temporary)) throw new Error((stderr || `reader exited with ${code}`).trim());
-                saveMatch(id, readFileSync(temporary, 'utf8'), note, existsSync(richTemporary) ? readFileSync(richTemporary, 'utf8') : '');
-                resolve();
-            } catch (error) { reject(error); } finally { rmSync(temporary, { force: true }); rmSync(richTemporary, { force: true }); }
+            if (code !== 0 || !existsSync(temporary)) reject(new Error((stderr || `reader exited with ${code}`).trim()));
+            else resolve();
         });
+    }).then(async () => {
+        const text = await readFile(temporary, 'utf8');
+        const rich = existsSync(richTemporary) ? await readFile(richTemporary) : '';
+        await saveMatch(id, text, note, rich);
+    }).finally(() => {
+        rmSync(temporary, { force: true });
+        rmSync(richTemporary, { force: true });
     });
 }
 

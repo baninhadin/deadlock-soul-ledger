@@ -18,7 +18,7 @@ if (!existsSync(join(OUT, 'ledger.db'))) {
     const { saveMatch, saveSlices, readRich } = await import('./store.mjs');
     const { buildSlices } = await import('./slices.mjs');
     const unpack = name => brotliDecompressSync(readFileSync(join(HERE, 'demo', `${ID}.${name}.json.br`))).toString();
-    saveMatch(ID, unpack('v3'), 'sample match', unpack('v4'));
+    await saveMatch(ID, unpack('v3'), 'sample match', unpack('v4'));
     saveSlices(ID, buildSlices(readRich(ID)));
     console.log(`Sample match ${ID} saved in out/demo`);
 }

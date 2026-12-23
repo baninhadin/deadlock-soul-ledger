@@ -13,7 +13,7 @@ for (const { id, note, rich: full } of rows) {
         const m = readMatch(id);
         // "Misc" repeats damage already listed under its real source, in every match
         for (const list of Object.values(m.damageSources)) for (const e of list) if (e.type === 'Damage' && e.source === 'Misc') e.rollup = true;
-        if (!(full > 0)) { if (!dry) saveMatch(id, JSON.stringify(m), note); done++; continue; }
+        if (!(full > 0)) { if (!dry) await saveMatch(id, JSON.stringify(m), note); done++; continue; }
         const rich = readRich(id);
         const slotHero = Object.fromEntries(rich.postMatch.players.map(p => [p.playerSlot, HEROES[p.heroId] || `hero ${p.heroId}`]));
         const heroOfPawn = {};
@@ -22,7 +22,7 @@ for (const { id, note, rich: full } of rows) {
         for (const h of m.heroes) if (m.blocked[h]) m.summary[h].damageMitigated = Object.values(m.blocked[h]).reduce((a, v) => a + v, 0);
         m.units = takenByUnit(rich.events[300]?.rows, heroOfPawn);
         if (dry) console.log(JSON.stringify({ rat: m.summary['Rat King']?.damageMitigated, unitsRat: m.units['Rat King'] }));
-        else saveMatch(id, JSON.stringify(m), note);
+        else await saveMatch(id, JSON.stringify(m), note);
         done++;
     } catch (error) { skipped++; console.log(id, 'skipped:', error.message.slice(0, 90)); }
 }

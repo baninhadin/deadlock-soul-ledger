@@ -26,7 +26,7 @@ for (const { id, note } of db.prepare("SELECT id, note FROM matches WHERE status
             m.stacks = stacksOf({ modifiers: rich.modifiers, heroOfPawn, toGame, nameOf: pretty });
             fromExtract++;
         }
-        saveMatch(id, JSON.stringify(m), note);
+        await saveMatch(id, JSON.stringify(m), note);
     } catch (error) { skipped++; console.log(id, 'skipped:', error.message.slice(0, 90)); }
 }
 console.log(`from replays ${fromReplay} | from extracts ${fromExtract} | skipped ${skipped}`);
