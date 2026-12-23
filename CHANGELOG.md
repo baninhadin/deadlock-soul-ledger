@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.9.10] - 2026-12-23
+- **Your own matches get their replay key within minutes of ending, from the ingest tool's own file.** The tool reads the key out of the running game and writes it to `%APPDATA%\deadlock-api-ingest\fetched-salts.jsonl`; the site now reads that file first. A 43-minute match had waited over 30 minutes because deadlock-api returned only its metadata key, while the replay had been on Valve's server since two minutes after the end. In the last 39 matches you played, the key arrived within 20 minutes every time (median 8); friends' matches without a game on this PC took a median 11 hours, from the database
+- A test for reading that file
+
 ## [0.9.9] - 2026-12-23
 - **Replay keys for your own matches:** the Steam lookups (3 an hour) can no longer be used up by an old match that Steam cannot find: one of the three is always kept for a match from the last four hours, and a match Steam has just failed to find is not asked again for two hours. This happened to a 43-minute match that waited for a key because a 17-hour-old match with no key had used all three while it was being played
 - The Steam bot is the fallback again for the owner's own matches (three tries each, as before), because the ingest tool often delivers only the metadata key, not the replay key. `botKeys` set to false switches it off

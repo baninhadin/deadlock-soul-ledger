@@ -11,6 +11,7 @@ import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { createZstdDecompress } from 'node:zlib';
 import { announce } from './discord.mjs';
+import { ingestKey } from './ingest.mjs';
 import { OUT, VISITOR_RANK, getMeta, holdUpgrade, keylessWaiting, listPlayers, markChecked, newestWaiting, nextToFetch, nextWithoutSlices, noteWanted, queueCounts, saveHistory, twoQueues, saveKey, saveMatch, setMeta, setState, db } from './store.mjs';
 
 const API = 'https://api.deadlock-api.com/v1';
@@ -115,6 +116,8 @@ async function download(url, target) {
 
 /** { url, source } or null for no key for now. Keys come from deadlock-api (its database, or a lookup it makes at Steam); our own bot is the last resort. */
 async function replayUrl(id, startedSeconds, allowSteam) {
+    const local = ingestKey(id);                                          // the ingest tool on this PC saw the key in the game: no waiting for anyone
+    if (local) return { url: local, source: 'ingest tool on this PC' };
     const url = `${API}/matches/${id}/salts`;
     try {
         const salts = await getJson(`${url}?disable_steam=true`);          // from their database: no meaningful limit
