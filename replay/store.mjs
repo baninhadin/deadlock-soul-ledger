@@ -167,7 +167,7 @@ export function saveMatch(id, text, note = '', richText = '') {
     writeFileSync(temporary, packed);
     renameSync(temporary, target);
     let rich = 0;
-    if (richText.length) {
+    if (richText?.length) {
         const packedRich = Buffer.isBuffer(richText) ? richText : brotliCompressSync(Buffer.from(richText), { params: { [constants.BROTLI_PARAM_QUALITY]: 9, [constants.BROTLI_PARAM_SIZE_HINT]: richText.length } });
         const richTarget = richPath(id);
         writeFileSync(`${richTarget}.tmp`, packedRich);

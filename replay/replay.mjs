@@ -1,7 +1,7 @@
 // Reads one .dem in a single pass and returns everything the viewer shows.
 //   node replay.mjs <replay.dem> <out.json>
 import { createReadStream, readFileSync, writeFileSync } from 'node:fs';
-import { brotliCompressSync, constants as zlibConstants } from 'node:zlib';
+import { brotliCompressSync, brotliDecompressSync, constants as zlibConstants } from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import protobuf from 'protobufjs';
 import { blockedByHero, COUNTERS, stacksOf, takenByUnit } from './sources.mjs';
@@ -558,6 +558,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     // the full extract can be 150 MB of text: it is compressed here, in the reader's own process, so the website is never frozen by it (the server only moves the finished file)
     if (process.argv[4]) {
         const text = JSON.stringify(result.richExtract);
-        writeFileSync(process.argv[4], brotliCompressSync(Buffer.from(text), { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 9, [zlibConstants.BROTLI_PARAM_SIZE_HINT]: text.length } }));
+        const packed = brotliCompressSync(text, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 9, [zlibConstants.BROTLI_PARAM_SIZE_HINT]: text.length } });
+        // never hand over a file that does not unpack to the same text: the replay may be gone from Valve by the time anyone notices
+        if (brotliDecompressSync(packed).length !== Buffer.byteLength(text)) throw new Error('the compressed extract did not unpack to the same size');
+        writeFileSync(process.argv[4], packed);
     }
 }

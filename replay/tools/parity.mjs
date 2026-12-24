@@ -13,8 +13,8 @@ import { fileURLToPath } from 'node:url';
 import { brotliDecompressSync } from 'node:zlib';
 
 const args = process.argv.slice(2), id = args[0];
-const option = name => args.includes(name) ? args[args.indexOf(name) + 1] : '';
-if (!/^\d+$/.test(id || '') || !(option('--write') || option('--against'))) { console.error('usage: node replay/tools/parity.mjs <matchId> --write <file> | --against <file> [--replay <file.dem>]'); process.exit(2); }
+const option = name => { const at = args.indexOf(name); return at > 0 && args[at + 1] && !args[at + 1].startsWith('--') ? args[at + 1] : ''; };
+if (!/^\d+$/.test(id || '') || !(option('--write') || option('--against')) || (args.includes('--replay') && !option('--replay'))) { console.error('usage: node replay/tools/parity.mjs <matchId> --write <file> | --against <file> [--replay <file.dem>]'); process.exit(2); }
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const replay = option('--replay') || join(ROOT, 'out', 'tmp', `replay${id}`, `${id}.dem`);
 if (!existsSync(replay)) { console.error(`no replay at ${replay}: run node replay/tools/download.mjs ${id} first`); process.exit(2); }
@@ -33,7 +33,9 @@ await new Promise((done, fail) => {
 });
 const seconds = Math.round((Date.now() - started) / 1000);
 
-const sha = value => createHash('sha256').update(typeof value === 'string' ? value : JSON.stringify(value)).digest('hex').slice(0, 16);
+// keys sorted, so the same content always gives the same hash whatever order the reader added things in
+const stable = value => Array.isArray(value) ? `[${value.map(stable).join(',')}]` : value && typeof value === 'object' ? `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${stable(value[k])}`).join(',')}}` : JSON.stringify(value) ?? 'null';
+const sha = value => createHash('sha256').update(typeof value === 'string' ? value : stable(value)).digest('hex').slice(0, 16);
 const match = JSON.parse(readFileSync(matchFile, 'utf8')), rich = JSON.parse(brotliDecompressSync(readFileSync(richFile)).toString());
 const print = { match: {}, rich: {}, richTimeline: {}, counts: {} };
 for (const [key, value] of Object.entries(match)) print.match[key] = sha(value);

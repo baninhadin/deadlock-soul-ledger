@@ -5,7 +5,6 @@
 # rich/ and matches/ are NOT here: they are write-once folders on the hard disk and are mirrored to Google Drive by the PC job.
 set -eu
 DATE="${DATE:-$(date +%F)}"
-OUT=/opt/soul-ledger/out/snapshots
 mkdir -p "$STAGE/soul-ledger"
 docker exec soul-ledger node --disable-warning=ExperimentalWarning -e "
 const { DatabaseSync } = require('node:sqlite'), fs = require('node:fs');
@@ -18,5 +17,6 @@ const check = new DatabaseSync(target, { readOnly: true });
 if (check.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok') { console.error('snapshot failed its integrity check'); process.exit(1); }
 console.log('snapshot ok, ' + check.prepare('SELECT COUNT(*) n FROM matches').get().n + ' matches');
 "
-cp "$OUT/ledger-$DATE.db" "$STAGE/soul-ledger/ledger-$DATE.db"
-rm -f "$OUT/ledger-$DATE.db"
+# docker cp and the delete both go through the container, so it does not matter which user this hook runs as
+docker cp "soul-ledger:/app/out/snapshots/ledger-$DATE.db" "$STAGE/soul-ledger/ledger-$DATE.db"
+docker exec soul-ledger rm -f "/app/out/snapshots/ledger-$DATE.db" || true
