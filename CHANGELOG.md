@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.1.0] - 2026-12-25
+Runs on a Raspberry Pi.
+
+- A Docker image for arm64, a compose file, a deploy workflow (checks on an arm64 runner, image to GHCR, then the Pi) and a nightly snapshot hook for the database. See "Running it on a Raspberry Pi" in the README
+- The reader compresses the full extract in its own process, so the website is no longer frozen for seconds while a match is saved; the reader and slicer have lower memory caps and longer time limits for a slow machine
+- An empty `backupDir` setting switches the file backup off
+- Limits: 60 unlocked matches a day per address and 100 a day in all (was 150 and 400)
+- `replay/tools/parity.mjs` checks that two machines read a replay the same way
+- The server shuts its children down on Linux too
+
 ## [1.0.0] - 2026-12-24
 First public release.
 

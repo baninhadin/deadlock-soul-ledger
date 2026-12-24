@@ -44,6 +44,7 @@ run('search and match cards work (offline)', process.execPath, ['--disable-warni
 run('match card works (offline)', process.execPath, [join(REPLAY, 'test_card.mjs')]);
 run('adding players is limited (offline)', process.execPath, [join(REPLAY, 'test_track.mjs')]);
 run('the ingest tool\u2019s replay keys are read (offline)', process.execPath, [join(REPLAY, 'test_ingest.mjs')]);
+run('saving a match and the backup switch work (offline)', process.execPath, ['--disable-warning=ExperimentalWarning', join(REPLAY, 'test_save.mjs')]);
 run('the sample match is anonymous (offline)', process.execPath, [join(REPLAY, 'test_demo.mjs')]);
 run('the two queues and unlocking work (offline)', process.execPath, ['--disable-warning=ExperimentalWarning', join(REPLAY, 'test_queue.mjs')]);
 run('production bundle builds', process.execPath, ['build.mjs'], REPLAY, { ...process.env, DIST_DIR: join(tmpdir(), 'soul-ledger-verify-dist') + sep });

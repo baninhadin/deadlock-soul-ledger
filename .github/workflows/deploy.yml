@@ -1,0 +1,118 @@
+name: Deploy
+
+# Push to main: run the checks on arm64, build the arm64 image, push it to GHCR, then ask the Raspberry Pi to run it.
+# A pull request only runs the checks and a test build of the image (nothing is pushed or deployed).
+# The Pi side (user `deploy`, the `deploy soul-ledger` command, health wait and automatic rollback) is described in the "Running it on the Pi" part of the README.
+# The compose file and the backup hook are the only things sent to the Pi; the settings that differ between staging and live are in /opt/soul-ledger/.env there.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "CHANGELOG.md"
+      - ".github/workflows/ci.yml"
+  pull_request:
+    paths:
+      - "Dockerfile"
+      - "docker-compose.yml"
+      - "deploy/**"
+      - ".github/workflows/deploy.yml"
+      - "replay/package*.json"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/baninhadin/deadlock-soul-ledger
+
+jobs:
+  image:
+    permissions:
+      contents: read
+      packages: write
+    # the repo is public, so the free arm64 runner is used: no emulation, a build in a few minutes
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Checks, on arm64 (the architecture the Pi has)
+        working-directory: replay
+        run: npm ci --no-audit --no-fund && cd .. && node replay/check.mjs
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          load: ${{ github.event_name == 'pull_request' }}
+          # :latest is what the Pi runs, so only main may write it; any other branch gets its own sha tag
+          tags: ${{ github.ref == 'refs/heads/main' && format('{0}:latest,{0}:sha-{1}', env.IMAGE, github.sha) || format('{0}:sha-{1}', env.IMAGE, github.sha) }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: The image starts and answers its healthcheck
+        if: github.event_name == 'pull_request'
+        run: |
+          docker run -d --name sl --network host -e NO_FETCH=1 -e NO_BOT=1 -e NO_TUNNEL=1 -e NO_EXPIRE=1 -e NO_BACKUP=1 -e NO_GAMELOG=1 -e PORT=8126 ${{ env.IMAGE }}:sha-${{ github.sha }}
+          for i in $(seq 1 30); do
+            if docker exec sl node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8126)+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"; then echo healthy; exit 0; fi
+            sleep 2
+          done
+          docker logs sl; exit 1
+
+  deploy:
+    needs: image
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'    # a manual run from another branch never reaches the Pi
+    permissions:
+      contents: read
+      packages: read   # the run's own token, sent to the Pi for one pull
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PI_DEPLOY_KEY: ${{ secrets.PI_DEPLOY_KEY }}
+      PI_HOST_KEY: ${{ secrets.PI_HOST_KEY }}
+      GH_ACTOR: ${{ github.actor }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Secrets present?
+        if: ${{ env.PI_DEPLOY_KEY == '' || env.PI_HOST_KEY == '' }}
+        run: echo "::warning::PI_DEPLOY_KEY / PI_HOST_KEY are not set in this repo, so the image was pushed but the Pi was not told to run it."
+
+      - name: Install cloudflared
+        if: ${{ env.PI_DEPLOY_KEY != '' && env.PI_HOST_KEY != '' }}
+        run: |
+          curl -fsSL -o cf.deb https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-$(dpkg --print-architecture).deb
+          sudo dpkg -i cf.deb
+
+      - name: Deploy to the Pi
+        if: ${{ env.PI_DEPLOY_KEY != '' && env.PI_HOST_KEY != '' }}
+        run: |
+          umask 077
+          echo "$PI_DEPLOY_KEY" > key
+          echo "pi.tole.lol $PI_HOST_KEY" > known_hosts
+          # the temporary token of this run (it dies when the run ends): the Pi logs in with it for one pull and deletes it
+          printf '%s:%s' "$GH_ACTOR" "$GH_TOKEN" > _ghcr-token
+          tar czf - docker-compose.yml deploy/pi-backup-hook.sh _ghcr-token \
+            | ssh -i key -o IdentitiesOnly=yes -o UserKnownHostsFile=known_hosts -o StrictHostKeyChecking=yes \
+                  -o ProxyCommand="cloudflared access ssh --hostname pi.tole.lol" \
+                  deploy@pi.tole.lol "deploy soul-ledger"

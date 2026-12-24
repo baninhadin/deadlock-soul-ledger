@@ -1,5 +1,5 @@
 // Letting a visitor add a player: how many, how often, and when the PC is too full to take more.
-export const LIMITS = { perIpDay: 3, perDay: 40, visitors: 300, minFreeGb: 30, unlockIpMatches: 150, unlockDay: 400 };
+export const LIMITS = { perIpDay: 3, perDay: 40, visitors: 300, minFreeGb: 30, unlockIpMatches: 60, unlockDay: 100 };
 const DAY = 86400e3;
 
 /** `byIp`: when this address added players before (ms). `today`: how many were added in the last day by everyone.

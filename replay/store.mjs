@@ -153,7 +153,8 @@ export function sweepExcluded() {
     return n;
 }
 
-/** Stores a read match and records what the lists need from it. `text` is the JSON the reader wrote. */
+/** Stores a read match and records what the lists need from it. `text` is the JSON the reader wrote. `richText` is the full extract: text (compressed here)
+ *  or, from the reader, an already compressed Buffer (the compression of a big one is slow and happens in the reader's process). */
 export function saveMatch(id, text, note = '', richText = '') {
     const d = JSON.parse(text);
     const card = JSON.stringify(makeCard(d));
@@ -166,8 +167,8 @@ export function saveMatch(id, text, note = '', richText = '') {
     writeFileSync(temporary, packed);
     renameSync(temporary, target);
     let rich = 0;
-    if (richText) {
-        const packedRich = brotliCompressSync(Buffer.from(richText), { params: { [constants.BROTLI_PARAM_QUALITY]: 9, [constants.BROTLI_PARAM_SIZE_HINT]: richText.length } });
+    if (richText?.length) {
+        const packedRich = Buffer.isBuffer(richText) ? richText : brotliCompressSync(Buffer.from(richText), { params: { [constants.BROTLI_PARAM_QUALITY]: 9, [constants.BROTLI_PARAM_SIZE_HINT]: richText.length } });
         const richTarget = richPath(id);
         writeFileSync(`${richTarget}.tmp`, packedRich);
         renameSync(`${richTarget}.tmp`, richTarget);

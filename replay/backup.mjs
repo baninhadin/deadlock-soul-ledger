@@ -12,7 +12,8 @@ const KEEP = 14;
 const BACKUP_VERSION = 2;               // 2: the full extracts are backed up too (a backup made by version 1 is run again once)
 const EVERY_MS = 23 * 3600e3;          // checked hourly, so a PC that was off at 04:00 still backs up when it wakes
 
-export const backupDir = () => process.env.BACKUP_DIR || getMeta('backupDir') || join(OUT, 'backups');
+// an empty 'backupDir' setting means no file backup at all (the Pi: its own nightly job snapshots the database, and the big folders are mirrored from outside)
+export const backupDir = () => { const set = process.env.BACKUP_DIR ?? getMeta('backupDir', null); return set === null || set === undefined ? join(OUT, 'backups') : String(set); };
 const mirrorDir = () => process.env.BACKUP_MIRROR || getMeta('backupMirror') || '';
 
 /** Copies whatever is new or different in size from `from` into `to`, one file at a time (a half-copied file never has its final name). */
@@ -67,7 +68,9 @@ export async function backupRich(dir = backupDir()) {
 }
 
 export function startBackups(log) {
+    if (!backupDir()) { log('backup: switched off (backupDir is empty)'); return; }
     const attempt = async () => {
+        if (!backupDir()) return;                            // switched off while running
         const last = getMeta('lastBackup');
         // a different folder than last time (settings changed, or a test) means this folder has not been backed up yet
         if (last?.ok && last.dir === backupDir() && last.v === BACKUP_VERSION && Date.now() - last.at < EVERY_MS) return;
