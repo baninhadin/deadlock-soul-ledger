@@ -95,6 +95,25 @@ Open `/admin` on the same PC, choose a password the first time, and add players 
 
 Check everything with `node replay/check.mjs`.
 
+## Running it on a Raspberry Pi
+The public site can run in Docker on a Raspberry Pi 4 (arm64) instead of a PC: `Dockerfile`, `docker-compose.yml` and `.github/workflows/deploy.yml` do it, and a push to `main` updates it. The Pi side (a limited `deploy` user, the health wait and the automatic rollback) belongs to the owner's home server and is not part of this repo; the compose file, the image and the backup hook are.
+
+How a push gets there: the workflow runs the checks on a free GitHub arm64 runner, builds a `linux/arm64` image, pushes it to `ghcr.io/baninhadin/deadlock-soul-ledger:latest`, then sends `docker-compose.yml` and `deploy/pi-backup-hook.sh` to the Pi over ssh, which pulls the image, restarts the container, waits for its healthcheck and goes back to the old image by itself if it does not come up. Pull requests only run the checks and a test start of the image.
+
+Where things live (see the volumes in `docker-compose.yml`):
+- `/opt/soul-ledger/out` on the SD card: `ledger.db` and small state (never put SQLite on the hard disk)
+- the hard disk: `rich/` (the full extracts, 12.8 MB a match, cannot be rebuilt once Valve deletes the replay), `matches/`, `downloads/`, `logs/`
+- `/opt/soul-ledger/img` (Valve's art, read-only) and `players.json` (seeds an empty database only), copied from the PC once
+- `/opt/soul-ledger/.env`, created by hand and never in git: `PORT=8126` and the switches `NO_FETCH`, `NO_BOT`, `NO_TUNNEL`, `NO_EXPIRE`, `NO_BACKUP`, `NO_GAMELOG`. All six switched on is a read-only staging copy that fetches nothing; going live means removing `NO_FETCH`, `NO_EXPIRE` and `NO_BACKUP` (and `NO_BOT` if the Steam bot should run there), then `docker compose up -d`. Only one machine may fetch and run the bot at a time.
+
+What a Pi has no use for: the game folder watcher, the game log follower and `pauseWhilePlaying` do nothing without the game, and the ingest tool's key file lives on the PC, so matches get their key from deadlock-api's database, Steam and (optionally) the bot. Run the ingest tool on the PC next to the game and the keys still arrive that way.
+
+Settings for a Pi, in the database `meta` table: `backupDir` and `backupMirror` set to an empty string switch the file backup off (the Pi's nightly job takes a snapshot of the database with `deploy/pi-backup-hook.sh`, and `rich/` and `matches/` are mirrored from outside). The reader and slicer are capped at 1.5 GB and 2 GB of heap and a parse of a big replay can take ten minutes, so run one at a time (the fetcher already does) and keep the unlock limits in `replay/track.mjs` low.
+
+Check that the Pi reads a replay exactly like the PC: on the PC `node replay/tools/download.mjs <matchId>` then `node replay/tools/parity.mjs <matchId> --write reference.json`; on the Pi, in the container, the same download and `node replay/tools/parity.mjs <matchId> --against reference.json`. It prints SAME, or the parts that differ, and exits 1 on a difference. It writes nothing to the database.
+
+Restore: put `ledger.db` (a snapshot from `pi-backups/soul-ledger/` in Google Drive, or from `/opt/soul-ledger/out/snapshots`) back in `/opt/soul-ledger/out/`, make sure `rich/` and `matches/` are on the hard disk (or restore them from the Drive mirror), and start the container. Matches whose `rich/` file is lost can only be read again while Valve still has the replay.
+
 ## Privacy
 The site has a front desk with one search box. It takes a match id (or its first digits), a Steam id, a Steam profile link or an account id. Names are not searched, so nobody can be found by guessing. A match result shows its date, length, result and both teams, with a label for matches that are still waiting for a key or have expired. A player result shows their record and favourite heroes and opens their file, where every match they are in is listed and can be filtered by result or hero.
 
@@ -117,7 +136,7 @@ The PC's own matches ask for their replay key in this order: first the file the 
 
 A match that only visitors asked for (no followed player in it) and nobody has opened for 14 days loses its data, as long as Valve still has the replay (28 days), and asking for it again queues it afresh. The `expireDays` setting changes the 14, and 0 turns this off.
 
-Limits are in `replay/track.mjs`: 3 added players a day per address, 40 a day in all, 300 in all; 150 unlocked matches a day per address and 400 a day in all (a big request is cut down to what is left, not refused); nothing new when the data drive has under 30 GB free. The `Origin` of the request must be the site itself.
+Limits are in `replay/track.mjs`: 3 added players a day per address, 40 a day in all, 300 in all; 60 unlocked matches a day per address and 100 a day in all (a big request is cut down to what is left, not refused); nothing new when the data drive has under 30 GB free. The `Origin` of the request must be the site itself.
 
 The player's file and its records (form, hero table, bests, streaks, when they play) come from the player's match history, which covers every match of the last 30 days. They do not need a replay. Damage, items, parries and the map need the replay, so they exist only for matches marked Ready.
 

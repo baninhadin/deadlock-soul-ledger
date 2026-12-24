@@ -155,7 +155,7 @@ function shutdown(reason) {
     leaving = true;
     log(`shutting down (${reason})`);
     fetcher.stop();
-    for (const info of children.values()) { info.stopping = true; if (info.child && info.running) spawnSync('taskkill', ['/PID', String(info.child.pid), '/T', '/F'], { windowsHide: true }); }
+    for (const info of children.values()) { info.stopping = true; if (info.child && info.running) { if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(info.child.pid), '/T', '/F'], { windowsHide: true }); else info.child.kill(); } }
     try { db.close(); } catch { /* already closed */ }
     rmSync(PIDFILE, { force: true });
     process.exit(0);

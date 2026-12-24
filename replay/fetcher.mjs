@@ -42,22 +42,22 @@ async function getJson(url) {
 const gameRunning = () => new Promise(done => execFile('tasklist', ['/FI', 'IMAGENAME eq deadlock.exe'], { windowsHide: true },
     (error, stdout) => done(!error && stdout.toLowerCase().includes('deadlock.exe'))));
 
-/** Runs the replay reader in its own process (it needs ~250 MB and gives it all back when it exits). */
+/** Runs the replay reader in its own process (it needs 0.8 to 1.5 GB and gives it all back when it exits). */
 function readReplay(file, id, note) {
     const temporary = join(OUT, 'matches', `${id}.tmp`);
     const richTemporary = join(OUT, 'matches', `${id}.rich.tmp`);
     return new Promise((resolve, reject) => {
-        const child = spawn(process.execPath, ['--max-old-space-size=1800', '--disable-warning=ExperimentalWarning', READER, file, temporary, richTemporary], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+        const child = spawn(process.execPath, ['--max-old-space-size=1500', '--disable-warning=ExperimentalWarning', READER, file, temporary, richTemporary], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
         try { setPriority(child.pid, osConstants.priority.PRIORITY_BELOW_NORMAL); } catch { /* the reader still works at normal priority */ }
         let stderr = '';
         child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-400); });
-        const timer = setTimeout(() => child.kill(), 15 * 60e3);
+        const timer = setTimeout(() => child.kill(), 40 * 60e3);       // a Raspberry Pi needs about ten minutes for a big replay: be patient
         child.on('error', reject);
         child.on('close', code => {
             clearTimeout(timer);
             try {
                 if (code !== 0 || !existsSync(temporary)) throw new Error((stderr || `reader exited with ${code}`).trim());
-                saveMatch(id, readFileSync(temporary, 'utf8'), note, existsSync(richTemporary) ? readFileSync(richTemporary, 'utf8') : '');
+                saveMatch(id, readFileSync(temporary, 'utf8'), note, existsSync(richTemporary) ? readFileSync(richTemporary) : '');
                 resolve();
             } catch (error) { reject(error); } finally { rmSync(temporary, { force: true }); rmSync(richTemporary, { force: true }); }
         });
@@ -69,9 +69,9 @@ function buildOneSlices() {
     const id = nextWithoutSlices();
     if (!id) return Promise.resolve(false);
     return new Promise(resolve => {
-        const child = spawn(process.execPath, ['--max-old-space-size=3000', '--disable-warning=ExperimentalWarning', SLICER, String(id)], { windowsHide: true, stdio: 'ignore' });
+        const child = spawn(process.execPath, ['--max-old-space-size=2000', '--disable-warning=ExperimentalWarning', SLICER, String(id)], { windowsHide: true, stdio: 'ignore' });
         try { setPriority(child.pid, osConstants.priority.PRIORITY_BELOW_NORMAL); } catch { /* fine at normal priority */ }
-        const timer = setTimeout(() => child.kill(), 10 * 60e3);
+        const timer = setTimeout(() => child.kill(), 30 * 60e3);
         child.on('error', () => { clearTimeout(timer); resolve(false); });
         child.on('close', code => { clearTimeout(timer); resolve(code === 0); });
     });

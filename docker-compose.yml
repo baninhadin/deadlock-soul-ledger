@@ -1,0 +1,30 @@
+# Runs Soul Ledger on the Raspberry Pi. Deployed to /opt/soul-ledger/ by .github/workflows/deploy.yml (see "Running it on the Pi" in the README).
+# The settings that differ between staging and live (NO_FETCH, NO_BOT, NO_TUNNEL, NO_EXPIRE, NO_BACKUP, NO_GAMELOG, PORT) are in /opt/soul-ledger/.env on the Pi, never in git.
+services:
+  soul-ledger:
+    image: ghcr.io/baninhadin/deadlock-soul-ledger:latest
+    platform: linux/arm64
+    container_name: soul-ledger
+    user: "1000:1000"
+    restart: unless-stopped
+    network_mode: host                       # the server listens on 127.0.0.1 only; cloudflared on the Pi points at http://localhost:8126
+    env_file: /opt/soul-ledger/.env
+    security_opt: ["seccomp=unconfined", "no-new-privileges:true"]   # needed on this Pi: 64-bit kernel, 32-bit userland
+    cap_drop: ["ALL"]
+    volumes:
+      - /opt/soul-ledger/out:/app/out                                  # SD card: ledger.db, the bot token, small state
+      - /srv/dev-disk-by-uuid-763418123417D3C9/soul-ledger/rich:/app/out/rich            # hard disk: the full extracts (irreplaceable, mirrored to Google Drive)
+      - /srv/dev-disk-by-uuid-763418123417D3C9/soul-ledger/matches:/app/out/matches
+      - /srv/dev-disk-by-uuid-763418123417D3C9/soul-ledger/downloads:/app/out/downloads  # replays being downloaded: 0.3 to 0.7 GB at a time, deleted after reading
+      - /srv/dev-disk-by-uuid-763418123417D3C9/soul-ledger/logs:/app/out/logs
+      - /opt/soul-ledger/img:/app/replay/app/img:ro                    # Valve's art, copied from the PC once, not in git
+      - /opt/soul-ledger/players.json:/app/players.json:ro             # seeds the follow list of an empty database only
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8126/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
