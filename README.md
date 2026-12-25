@@ -108,6 +108,11 @@ Where things live (see the volumes in `docker-compose.yml`):
 
 What a Pi has no use for: the game folder watcher, the game log follower and `pauseWhilePlaying` do nothing without the game, and the ingest tool's key file lives on the PC, so matches get their key from deadlock-api's database, Steam and (optionally) the bot. Run the ingest tool on the PC next to the game and the keys still arrive that way.
 
+The PC can also send both files to the Pi, for keys and match detection as fast as before. Copy each one to a temporary name and rename it (a half-copied log makes the follower start over), only when it changed, then set in `.env`:
+- `INGEST_SALTS`: the copy of the ingest tool's `fetched-salts.jsonl`
+- `GAME_LOG`: the copy of the game's `console.log`, with `NO_GAMELOG` removed
+- `TZ`: the PC's time zone, such as `Asia/Jakarta` (the log has local times with no zone, so without it own matches are fetched hours late)
+
 Settings for a Pi, in the database `meta` table: `backupDir` and `backupMirror` set to an empty string switch the file backup off (the Pi's nightly job takes a snapshot of the database with `deploy/pi-backup-hook.sh`, and `rich/` and `matches/` are mirrored from outside). The reader and slicer are capped at 1.5 GB and 2 GB of heap and a parse of a big replay can take ten minutes, so run one at a time (the fetcher already does) and keep the unlock limits in `replay/track.mjs` low.
 
 Check that the Pi reads a replay exactly like the PC: on the PC `node replay/tools/download.mjs <matchId>` then `node replay/tools/parity.mjs <matchId> --write reference.json`; on the Pi, in the container, the same download and `node replay/tools/parity.mjs <matchId> --against reference.json`. It prints SAME, or the parts that differ, and exits 1 on a difference. It writes nothing to the database.
