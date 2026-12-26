@@ -5,7 +5,8 @@
 // A new game session starts a fresh file, so a file that gets shorter means "start again from the top".
 import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs';
 
-export const GAME_LOG = 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Deadlock\\game\\citadel\\console.log';
+// GAME_LOG points elsewhere when the site runs on another machine than the game and a copy of the log is sent to it
+export const GAME_LOG = process.env.GAME_LOG || 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Deadlock\\game\\citadel\\console.log';
 const LINE = /^(\d{2})\/(\d{2}) (\d{2}):(\d{2}):(\d{2}) Lobby (\d+) for Match (\d+) (created|destroyed)\s*$/;
 
 /** One log line to { at, lobby, matchId, kind } or null. The log has no year, so a date far in the future means last year. */
