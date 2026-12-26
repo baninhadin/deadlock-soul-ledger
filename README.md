@@ -108,6 +108,8 @@ Where things live (see the volumes in `docker-compose.yml`):
 
 What a Pi has no use for: the game folder watcher, the game log follower and `pauseWhilePlaying` do nothing without the game, and the ingest tool's key file lives on the PC, so matches get their key from deadlock-api's database, Steam and (optionally) the bot. Run the ingest tool on the PC next to the game and the keys still arrive that way.
 
+The control room and the Friends page only answer on the machine itself. To reach them from elsewhere, point a second hostname at the same port, put a Cloudflare Access application in front of it that allows only your email, and set in `.env`: `ADMIN_HOST` (that hostname), `ACCESS_TEAM` (your Access team name) and `ACCESS_AUD` (the application's audience tag). A request is let in only with a token signed by your team for that application, and the admin password is still asked. Leave `ADMIN_REMOTE` unset.
+
 The PC can also send both files to the Pi, for keys and match detection as fast as before. Copy each one to a temporary name and rename it (a half-copied log makes the follower start over), only when it changed, then set in `.env`:
 - `INGEST_SALTS`: the copy of the ingest tool's `fetched-salts.jsonl`
 - `GAME_LOG`: the copy of the game's `console.log`, with `NO_GAMELOG` removed
