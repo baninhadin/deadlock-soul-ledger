@@ -46,6 +46,15 @@ for (const path of ['/admin', '/api/friends']) {
 }
 site.close();
 
+// requests arriving together share one certificate fetch, and a failed fetch is logged and lets nobody in
+let fetches = 0;
+const slow = createAccess({ ...config, fetchCerts: async () => { fetches++; await new Promise(done => setTimeout(done, 50)); return config.fetchCerts(); } });
+const asked = () => ({ headers: { host: 'admin.example.com', 'cf-access-jwt-assertion': token() }, socket: { remoteAddress: '127.0.0.1' } });
+assert.deepEqual(await Promise.all([slow.allows(asked()), slow.allows(asked()), slow.allows(asked())]), [true, true, true]);
+assert.equal(fetches, 1);
+console.error = () => {};
+assert.equal(await createAccess({ ...config, fetchCerts: async () => { throw new Error('down'); } }).allows(asked()), false);
+
 const off = await serve(createAccess({ ...config, aud: '' }));
 assert.equal(await off.status('/admin', 'admin.example.com', token()), 404, 'a missing setting closes this way in');
 off.close();

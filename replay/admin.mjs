@@ -82,12 +82,13 @@ export function createAdmin({ log, fetcher, supervisor, health, bot }) {
             }
             if (path === '/admin/api/login' && request.method === 'POST') {
                 if (throttled(request)) return json(request, response, 429, { error: 'Too many tries. Wait ten minutes.' });
+                failed(request);      // counted before the slow check, so a burst of guesses cannot slip past the limit; cleared on success
                 const { password } = await body(request);
                 if (typeof password !== 'string' || !(await passwordMatches(password))) {
-                    failed(request);
                     log(`admin login failed from ${clientKey(request)}`);
                     return json(request, response, 401, { error: 'Wrong password' });
                 }
+                attempts.delete(clientKey(request));
                 const token = randomBytes(32).toString('hex');
                 sessions.set(token, Date.now() + SESSION_MS);
                 log(`admin login from ${clientKey(request)}`);

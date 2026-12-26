@@ -306,7 +306,8 @@ export async function finish(request, response, status, content, control = 'none
     if (content.br && /\bbr\b/.test(accepts)) [body, encoding] = [content.br, 'br'];
     else if (content.gz && /\bgzip\b/.test(accepts)) [body, encoding] = [content.gz, 'gzip'];
     else if (content.br && !content.body) { body = await unbrotli(content.br); }
-    const headers = { ...extraHeaders, 'Content-Type': content.type, 'Cache-Control': control, Vary: 'Accept-Encoding' };
+    // what the owner sees from elsewhere (friends, unmasked names) must never be kept by a shared cache
+    const headers = { ...extraHeaders, 'Content-Type': content.type, 'Cache-Control': request.ownerAway ? 'private, no-store' : control, Vary: 'Accept-Encoding' };
     if (content.etag) headers.ETag = content.etag;
     if (status === 200 && content.etag && request.headers['if-none-match'] === content.etag) return response.writeHead(304, headers).end();
     if (encoding) headers['Content-Encoding'] = encoding;
@@ -321,7 +322,8 @@ export function createWebHandler({ admin, health, fetcher, access = createAccess
         const target = new URL(request.url, SITE);
         const url = target.pathname;
         // the owner: sitting at the machine itself, or signed in through Cloudflare Access on the admin hostname
-        const local = isLocal(request) || await access.allows(request);
+        request.ownerAway = !isLocal(request) && await access.allows(request);
+        const local = isLocal(request) || request.ownerAway;
         if (url === '/admin' || url.startsWith('/admin/')) {
             // a visitor through the tunnel always carries Cloudflare's header; the public site has no control room unless ADMIN_REMOTE=1
             if (!local && !process.env.ADMIN_REMOTE) return finish(request, response, 404, notFound(url));
