@@ -1,6 +1,6 @@
 // The site: pages, match data and pictures. Friends' matches only for visitors from the internet;
 // a visitor on this PC (no Cloudflare header) sees every match that has been read.
-import { existsSync, readFileSync, statSync, statfsSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { accountIdFrom, buildIndex, matchOut, offerNewMatch, playerOut, suggest, vanityFrom } from './search.mjs';
 import { mayTrack, mayUnlock } from './track.mjs';
 import { createAccess } from './access.mjs';
-import { HISTORY_DAYS, OUT, addPlayer, requestMatch, touchSeen, getMeta, historyOf, markChecked, saveHistory, setMeta, twoQueues, unlockMatches, hasSlice, hasSlices, listPlayers, touchPlayer, pendingMatches, readBlobCompressed, readMatch, readMatches, readSliceCompressed } from './store.mjs';
+import { HISTORY_DAYS, OUT, dataFreeBytes, addPlayer, requestMatch, touchSeen, getMeta, historyOf, markChecked, saveHistory, setMeta, twoQueues, unlockMatches, hasSlice, hasSlices, listPlayers, touchPlayer, pendingMatches, readBlobCompressed, readMatch, readMatches, readSliceCompressed } from './store.mjs';
 import { buildFriends, digestMatch } from './friends.mjs';
 
 export const SITE = 'https://deadlock.tole.lol';
@@ -342,7 +342,7 @@ export function createWebHandler({ admin, health, fetcher, access = createAccess
             try { body = JSON.parse(await readBody(request)) || {}; } catch { /* answered below */ }
             const address = request.headers['cf-connecting-ip'] || request.socket.remoteAddress;
             const day = new Date().toISOString().slice(0, 10);
-            const free = statfsSync(OUT), freeGb = free.bavail * free.bsize / 2 ** 30;
+            const freeGb = dataFreeBytes() / 2 ** 30;
 
             // unlock matches of an added player: they join the key queue, behind everything the PC itself follows
             if (url === '/api/unlock') {

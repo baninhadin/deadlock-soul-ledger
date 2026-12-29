@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.2.1] - 2026-12-29
+- Fixed: on the Pi nothing was downloaded, because free space was measured on the database's disk instead of the disk the replays go to
+
 ## [1.2.0] - 2026-12-26
 - The owner can reach the control room and the Friends page on a second hostname behind Cloudflare Access
 
