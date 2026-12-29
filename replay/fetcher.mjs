@@ -2,7 +2,7 @@
 // reads each with replay.mjs, keeps the small result in the store and deletes the 250 MB file.
 // A match shared by several friends is fetched once. Matches already sitting in the game's replay folder are read from there.
 import { execFile, spawn } from 'node:child_process';
-import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, statfsSync, watch } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { constants as osConstants, setPriority } from 'node:os';
 import { join } from 'node:path';
@@ -12,14 +12,14 @@ import { fileURLToPath } from 'node:url';
 import { createZstdDecompress } from 'node:zlib';
 import { announce } from './discord.mjs';
 import { ingestKey } from './ingest.mjs';
-import { OUT, VISITOR_RANK, getMeta, holdUpgrade, keylessWaiting, listPlayers, markChecked, newestWaiting, nextToFetch, nextWithoutSlices, noteWanted, queueCounts, saveHistory, twoQueues, saveKey, saveMatch, setMeta, setState, db } from './store.mjs';
+import { DOWNLOADS, dataFreeBytes, OUT, VISITOR_RANK, getMeta, holdUpgrade, keylessWaiting, listPlayers, markChecked, newestWaiting, nextToFetch, nextWithoutSlices, noteWanted, queueCounts, saveHistory, twoQueues, saveKey, saveMatch, setMeta, setState, db } from './store.mjs';
 
 const API = 'https://api.deadlock-api.com/v1';
 const AGENT = { 'User-Agent': 'soul-ledger/1.0' };
 const GAME_REPLAYS = 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Deadlock\\game\\citadel\\replays';
 const READER = fileURLToPath(new URL('./replay.mjs', import.meta.url));
 const SLICER = fileURLToPath(new URL('./slices.mjs', import.meta.url));
-const TEMP = join(OUT, 'downloads');
+const TEMP = DOWNLOADS;
 
 const STEAM_KEYS_PER_HOUR = 3;          // the API's limit for keys it has to ask Steam for, without an API key
 const MIN_FREE_GB = 15;
@@ -341,7 +341,7 @@ export function createFetcher(log, { bot } = {}) {
             try {
                 if (status.paused) { phase('paused'); await idle(5000); continue; }
                 if (refreshNow || Date.now() - status.lastRefresh > HISTORY_EVERY_MS) await refresh();
-                if (statfsSync(OUT).bavail * statfsSync(OUT).bsize < MIN_FREE_GB * 2 ** 30) { phase('stopped: less than 15 GB free'); await idle(10 * 60e3); continue; }
+                if (dataFreeBytes() < MIN_FREE_GB * 2 ** 30) { if (!status.phase.startsWith('stopped')) log(`downloads stopped: less than ${MIN_FREE_GB} GB free for replays`); phase(`stopped: less than ${MIN_FREE_GB} GB free`); await idle(10 * 60e3); continue; }
                 // off by default: downloads and low-priority reading run while you play. Set the 'pauseWhilePlaying' setting to true to hold them.
                 if (getMeta('pauseWhilePlaying', false) && await gameRunning()) { phase('waiting: Deadlock is running'); await idle(60000); continue; }
                 if (await readGameFolder()) continue;

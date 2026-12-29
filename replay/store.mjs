@@ -3,7 +3,7 @@
 // Only the main app writes here; WAL mode and a busy timeout keep any second reader from stalling it.
 import { makeCard } from './card.mjs';
 import { DatabaseSync } from 'node:sqlite';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { statfsSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { brotliCompressSync, brotliDecompressSync, constants } from 'node:zlib';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +13,8 @@ export const OUT = process.env.LEDGER_OUT || join(ROOT, 'out');
 export const MATCHES = join(OUT, 'matches');
 export const RICH = join(OUT, 'rich');            // the full extract of each match (every event, every hero field once a second)
 mkdirSync(MATCHES, { recursive: true });
+// replays and extracts may sit on another disk than the database (the Pi: a big disk for them, the SD card for the database)
+export const DOWNLOADS = join(OUT, 'downloads');
 mkdirSync(RICH, { recursive: true });
 export const RICH_VERSION = 4;
 
@@ -76,6 +78,10 @@ const seedFile = join(ROOT, 'players.json');
 if (!listPlayers().length && existsSync(seedFile)) {
     for (const p of JSON.parse(readFileSync(seedFile, 'utf8'))) addPlayer(p.account_id, p.name, 'seed');
 }
+
+/** free bytes where the big files go: the smallest of the download and extract folders, not the database's disk */
+export const dataFreeBytes = (folders = [DOWNLOADS, MATCHES, RICH], stat = statfsSync) =>
+    Math.min(...folders.map(folder => { const s = stat(existsSync(folder) ? folder : OUT); return s.bavail * s.bsize; }));
 
 // ---- match files ----
 const blobPath = id => join(MATCHES, `${id}.v3.json.br`);

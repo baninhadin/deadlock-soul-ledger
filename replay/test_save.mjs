@@ -27,5 +27,14 @@ store.setMeta('backupDir', '');
 assert.equal(backupDir(), '', 'empty: no file backup');
 store.setMeta('backupDir', '/somewhere');
 assert.equal(backupDir(), '/somewhere');
+// the free space that counts is where replays and extracts go, not the database's disk
+const disks = { big: { bavail: 500, bsize: 1 }, small: { bavail: 3, bsize: 1 } };
+assert.equal(store.dataFreeBytes(['big'], () => disks.big), 500);
+(await import('node:fs')).mkdirSync(store.DOWNLOADS, { recursive: true });
+const seen = [];
+store.dataFreeBytes(undefined, folder => { seen.push(folder); return disks.big; });
+assert.deepEqual(seen.map(folder => folder.slice(process.env.LEDGER_OUT.length + 1)), ['downloads', 'matches', 'rich'], 'the data folders are measured, not the database folder');
+let turn = 0;
+assert.equal(store.dataFreeBytes(['a', 'b'], () => turn++ % 2 ? disks.small : disks.big), 3, 'the tightest folder wins');
 console.log('saving works');
 process.exit(0);
