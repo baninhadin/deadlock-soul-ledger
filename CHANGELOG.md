@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.2.0] - 2026-12-26
+- The owner can reach the control room and the Friends page on a second hostname behind Cloudflare Access
+
 ## [1.1.1] - 2026-12-25
 - `GAME_LOG` points the game log follower at another file, so a PC can send its log to the machine running the site
 

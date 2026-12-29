@@ -8,6 +8,7 @@ import { brotliCompress, brotliDecompress, constants, gzip, brotliDecompressSync
 import { fileURLToPath } from 'node:url';
 import { accountIdFrom, buildIndex, matchOut, offerNewMatch, playerOut, suggest, vanityFrom } from './search.mjs';
 import { mayTrack, mayUnlock } from './track.mjs';
+import { createAccess } from './access.mjs';
 import { HISTORY_DAYS, OUT, addPlayer, requestMatch, touchSeen, getMeta, historyOf, markChecked, saveHistory, setMeta, twoQueues, unlockMatches, hasSlice, hasSlices, listPlayers, touchPlayer, pendingMatches, readBlobCompressed, readMatch, readMatches, readSliceCompressed } from './store.mjs';
 import { buildFriends, digestMatch } from './friends.mjs';
 
@@ -305,7 +306,8 @@ export async function finish(request, response, status, content, control = 'none
     if (content.br && /\bbr\b/.test(accepts)) [body, encoding] = [content.br, 'br'];
     else if (content.gz && /\bgzip\b/.test(accepts)) [body, encoding] = [content.gz, 'gzip'];
     else if (content.br && !content.body) { body = await unbrotli(content.br); }
-    const headers = { ...extraHeaders, 'Content-Type': content.type, 'Cache-Control': control, Vary: 'Accept-Encoding' };
+    // what the owner sees from elsewhere (friends, unmasked names) must never be kept by a shared cache
+    const headers = { ...extraHeaders, 'Content-Type': content.type, 'Cache-Control': request.ownerAway ? 'private, no-store' : control, Vary: 'Accept-Encoding' };
     if (content.etag) headers.ETag = content.etag;
     if (status === 200 && content.etag && request.headers['if-none-match'] === content.etag) return response.writeHead(304, headers).end();
     if (encoding) headers['Content-Encoding'] = encoding;
@@ -315,17 +317,19 @@ export async function finish(request, response, status, content, control = 'none
 export const sendText = (request, response, status, message) => finish(request, response, status, { type: TYPES.txt, body: Buffer.from(message) });
 
 /** Returns a request handler. `admin` gets first look at /admin paths. */
-export function createWebHandler({ admin, health, fetcher }) {
+export function createWebHandler({ admin, health, fetcher, access = createAccess() }) {
     return async function handle(request, response) {
         const target = new URL(request.url, SITE);
         const url = target.pathname;
+        // the owner: sitting at the machine itself, or signed in through Cloudflare Access on the admin hostname
+        request.ownerAway = !isLocal(request) && await access.allows(request);
+        const local = isLocal(request) || request.ownerAway;
         if (url === '/admin' || url.startsWith('/admin/')) {
             // a visitor through the tunnel always carries Cloudflare's header; the public site has no control room unless ADMIN_REMOTE=1
-            if (!isLocal(request) && !process.env.ADMIN_REMOTE) return finish(request, response, 404, notFound(url));
+            if (!local && !process.env.ADMIN_REMOTE) return finish(request, response, 404, notFound(url));
             return admin(request, response, target);
         }
         if (request.method !== 'GET' && request.method !== 'HEAD' && !(request.method === 'POST' && (url === '/api/track' || url === '/api/unlock' || url === '/api/match-add'))) return sendText(request, response, 405, 'Read only');
-        const local = isLocal(request);
         const done = (status, content, control) => finish(request, response, status, content, control);
 
         // a visitor adds a player: checked, limited, then queued behind everything the PC itself follows
@@ -333,7 +337,7 @@ export function createWebHandler({ admin, health, fetcher }) {
             const reply = (status, body) => done(status, { type: TYPES.json, body: Buffer.from(JSON.stringify(body)) }, CACHE_CONTROL.none);
             if (!local && tooMany(request.headers['cf-connecting-ip'] || request.socket.remoteAddress)) return sendText(request, response, 429, 'Slow down');
             if (!/^application\/json/i.test(String(request.headers['content-type'] || ''))) return reply(415, { error: 'Send JSON.' });
-            if (request.headers.origin && request.headers.origin !== SITE && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(request.headers.origin)) return reply(403, { error: 'Not from this site.' });
+            if (request.headers.origin && request.headers.origin !== SITE && !(access.host && request.headers.origin === `https://${access.host}`) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(request.headers.origin)) return reply(403, { error: 'Not from this site.' });
             let body = {};
             try { body = JSON.parse(await readBody(request)) || {}; } catch { /* answered below */ }
             const address = request.headers['cf-connecting-ip'] || request.socket.remoteAddress;
